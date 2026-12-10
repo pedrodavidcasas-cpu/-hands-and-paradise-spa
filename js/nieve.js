@@ -26,9 +26,59 @@
     return MAX;                                   // escritorio
   }
 
+  // Cristal de nieve de 6 puntas, dibujado una sola vez en un canvas aparte (sprite).
+  var SPRITE = 64, cristal = null;
+  function crearCristal() {
+    var c = document.createElement('canvas');
+    c.width = c.height = SPRITE;
+    var g = c.getContext('2d');
+    if (!g) return null;
+    var m = SPRITE / 2, R = m - 6;
+    g.translate(m, m);
+    g.strokeStyle = '#fff';
+    g.lineCap = 'round';
+    g.shadowColor = 'rgba(255,255,255,.9)';
+    g.shadowBlur = 4;
+    for (var k = 0; k < 6; k++) {
+      g.save();
+      g.rotate(k * Math.PI / 3);
+      g.lineWidth = 4;
+      g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -R); g.stroke();
+      g.lineWidth = 3;
+      var ramas = [[0.42, 0.34], [0.7, 0.24]];
+      for (var j = 0; j < ramas.length; j++) {
+        var y = -R * ramas[j][0], l = R * ramas[j][1];
+        g.beginPath();
+        g.moveTo(0, y); g.lineTo(-l * 0.8, y - l * 0.8);
+        g.moveTo(0, y); g.lineTo(l * 0.8, y - l * 0.8);
+        g.stroke();
+      }
+      g.restore();
+    }
+    g.beginPath(); g.arc(0, 0, 3.4, 0, Math.PI * 2); g.fillStyle = '#fff'; g.fill();
+    return c;
+  }
+
   function nuevoCopo(enCualquierAltura) {
-    var r = 0.7 + Math.pow(Math.random(), 2) * 2.1;        // 0.7–2.8 px, mayoría pequeños
+    if (cristal && Math.random() < 0.5) {                  // la mitad son cristales de 6 puntas
+      var t = 12 + Math.pow(Math.random(), 1.5) * 12;      // 12–24 px de diámetro
+      return {
+        tipo: 1, t: t, r: t / 2,
+        x: Math.random() * ancho,
+        y: enCualquierAltura ? Math.random() * alto : -t - Math.random() * 40,
+        vy: 24 + t * 1.8 + Math.random() * 16,
+        deriva: (Math.random() - 0.5) * 12,
+        amp: 8 + Math.random() * 16,
+        fase: Math.random() * Math.PI * 2,
+        frec: 0.35 + Math.random() * 0.6,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 1.2,                  // giro lento
+        a: 0.55 + Math.random() * 0.4
+      };
+    }
+    var r = 1 + Math.pow(Math.random(), 2) * 2.4;          // 1–3.4 px, mayoría pequeños
     return {
+      tipo: 0,
       x: Math.random() * ancho,
       y: enCualquierAltura ? Math.random() * alto : -r * 2 - Math.random() * 40,
       r: r,
@@ -70,9 +120,17 @@
         x = c.x;
       }
       ctx.globalAlpha = c.a;
-      ctx.beginPath();
-      ctx.arc(x, c.y, c.r, 0, Math.PI * 2);
-      ctx.fill();
+      if (c.tipo === 1) {
+        c.rot += c.vrot * dt;
+        var cs = Math.cos(c.rot) * dpr, sn = Math.sin(c.rot) * dpr;
+        ctx.setTransform(cs, sn, -sn, cs, x * dpr, c.y * dpr);
+        ctx.drawImage(cristal, -c.t / 2, -c.t / 2, c.t, c.t);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      } else {
+        ctx.beginPath();
+        ctx.arc(x, c.y, c.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     ctx.globalAlpha = 1;
   }
@@ -87,6 +145,7 @@
       canvas.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:' + Z + ';';
       ctx = canvas.getContext('2d');
       if (!ctx) { activo = false; return; }
+      cristal = crearCristal();
       document.body.appendChild(canvas);
     }
     canvas.style.display = '';
