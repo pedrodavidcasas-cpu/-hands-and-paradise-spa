@@ -5,7 +5,7 @@
  * Si no hay data-mensaje, usa el idioma de <html lang>: "es" → ¡Feliz Navidad!, otro → Merry Christmas!
  * Opcional: data-z="85", data-visible="3000" (ms que permanece visible).
  *
- * Letras doradas con doble borde navideño (rojo por dentro, verde por fuera).
+ * Letras blancas con doble borde navideño (rojo por dentro, verde por fuera).
  * - Una sola vez por sesión (sessionStorage, compartido entre ES y /en/).
  * - pointer-events:none: la página se puede usar mientras se muestra.
  * - Con prefers-reduced-motion aparece y desaparece sin animación.
@@ -46,7 +46,7 @@
     'filter:drop-shadow(0 0 14px rgba(28,160,80,.55)) drop-shadow(0 4px 8px rgba(0,0,0,.6))}' +
     '.hp-saludo__rojo{color:#c8102e;-webkit-text-stroke:.065em #c8102e;filter:drop-shadow(0 0 6px rgba(220,30,50,.5))}' +
     '.hp-saludo__oro{' +
-    'background:linear-gradient(110deg,#fff6dc 0%,#f4e9c9 20%,#e9c56a 40%,#ffffff 50%,#e9c56a 60%,#d4a63f 80%,#fff6dc 100%);' +
+    'background:linear-gradient(110deg,#ffffff 0%,#f7f7f7 30%,#e6ebf0 42%,#ffffff 50%,#e6ebf0 58%,#f7f7f7 70%,#ffffff 100%);' +
     'background-size:240% 100%;background-position:100% 0;' +
     '-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}' +
     '.hp-saludo.hp-visible .hp-saludo__oro{animation:hp-brillo 3.2s ease-in-out .5s 1 both}' +
