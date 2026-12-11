@@ -452,15 +452,14 @@
      "fondo": 708
     },
     "codigo": {
-     "x": 876,
+     "x": 862,
      "y": 785,
-     "ancho": 190
+     "ancho": 173
     },
     "vence": {
-     "centro": 1308,
-     "y": 858,
-     "ancho": 365,
-     "debajo": true
+     "x": 1259,
+     "y": 785,
+     "ancho": 265
     }
    }
   },
@@ -499,14 +498,14 @@
      "fondo": 712
     },
     "codigo": {
-     "x": 742,
+     "x": 750,
      "y": 781,
-     "ancho": 208
+     "ancho": 221
     },
     "vence": {
-     "x": 1355,
+     "x": 1230,
      "y": 781,
-     "ancho": 203
+     "ancho": 330
     }
    }
   },
@@ -545,15 +544,60 @@
      "fondo": 706
     },
     "codigo": {
-     "x": 903,
+     "x": 905,
      "y": 786,
-     "ancho": 125
+     "ancho": 120
     },
     "vence": {
-     "centro": 1256,
-     "y": 852,
-     "ancho": 339,
-     "debajo": true
+     "x": 1244,
+     "y": 786,
+     "ancho": 207
+    }
+   }
+  },
+  {
+   "id": "dia-de-la-mujer-en",
+   "grupo": "dia-de-la-mujer",
+   "idioma": "en",
+   "nombre": "Happy Women’s Day",
+   "color": "#581c87",
+   "temporada": null,
+   "imagen": "/certificados/disenos/dia-de-la-mujer-en.jpg",
+   "mini": "/certificados/disenos/dia-de-la-mujer-en-mini.webp",
+   "campos": {
+    "para": {
+     "x": 658,
+     "y": 337,
+     "ancho": 894
+    },
+    "de": {
+     "x": 706,
+     "y": 414,
+     "ancho": 846
+    },
+    "servicios": {
+     "x": 803,
+     "y": 492,
+     "ancho": 749
+    },
+    "mensaje": {
+     "x1": 787,
+     "x": 597,
+     "y": 575,
+     "paso": 44,
+     "lineas": 3,
+     "derecha": 1552,
+     "fondo": 698
+    },
+    "codigo": {
+     "x": 744,
+     "y": 769,
+     "ancho": 227
+    },
+    "vence": {
+     "x": 1239,
+     "y": 769,
+     "ancho": 202
     }
    }
   },
@@ -592,14 +636,14 @@
      "fondo": 726
     },
     "codigo": {
-     "x": 673,
+     "x": 665,
      "y": 806,
-     "ancho": 216
+     "ancho": 218
     },
     "vence": {
-     "x": 1332,
+     "x": 1106,
      "y": 806,
-     "ancho": 192
+     "ancho": 418
     }
    }
   },
@@ -638,14 +682,14 @@
      "fondo": 708
     },
     "codigo": {
-     "x": 743,
+     "x": 741,
      "y": 779,
-     "ancho": 212
+     "ancho": 220
     },
     "vence": {
-     "x": 1354,
+     "x": 1224,
      "y": 779,
-     "ancho": 213
+     "ancho": 343
     }
    }
   },
@@ -684,15 +728,14 @@
      "fondo": 703
     },
     "codigo": {
-     "x": 947,
+     "x": 942,
      "y": 781,
-     "ancho": 165
+     "ancho": 190
     },
     "vence": {
-     "centro": 1352,
-     "y": 854,
-     "ancho": 350,
-     "debajo": true
+     "x": 1353,
+     "y": 781,
+     "ancho": 201
     }
    }
   }
