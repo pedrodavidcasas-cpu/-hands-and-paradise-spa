@@ -381,23 +381,23 @@
    "mini": "/certificados/disenos/navidad-en-mini.webp",
    "campos": {
     "para": {
-     "x": 806,
+     "x": 781,
      "y": 360,
-     "ancho": 754
+     "ancho": 779
     },
     "de": {
-     "x": 863,
+     "x": 835,
      "y": 434,
-     "ancho": 697
+     "ancho": 725
     },
     "servicios": {
-     "x": 959,
+     "x": 934,
      "y": 508,
-     "ancho": 601
+     "ancho": 626
     },
     "mensaje": {
-     "x1": 947,
-     "x": 739,
+     "x1": 913,
+     "x": 703,
      "y": 585,
      "paso": 44,
      "lineas": 3,
@@ -405,15 +405,14 @@
      "fondo": 706
     },
     "codigo": {
-     "x": 904,
-     "y": 787,
-     "ancho": 149
+     "x": 866,
+     "y": 785,
+     "ancho": 139
     },
     "vence": {
-     "centro": 1300,
-     "y": 860,
-     "ancho": 356,
-     "debajo": true
+     "x": 1252,
+     "y": 785,
+     "ancho": 283
     }
    }
   },
