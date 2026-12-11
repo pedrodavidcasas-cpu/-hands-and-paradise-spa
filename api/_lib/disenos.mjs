@@ -14,7 +14,7 @@ export function enTemporadaNavidad(fecha = new Date()) {
   return m === 12 || (m === 11 && d >= 15) || (m === 1 && d <= 6);
 }
 
-export function disenosDisponibles(fecha = new Date()) {
+export function disenosDisponibles(idioma = 'es', fecha = new Date()) {
   const nav = enTemporadaNavidad(fecha);
-  return DISENOS.filter((d) => d.temporada !== 'navidad' || nav);
+  return DISENOS.filter((d) => d.idioma === idioma && (d.temporada !== 'navidad' || nav));
 }

@@ -124,11 +124,11 @@ function pintar() {
   $('lista').innerHTML = lista.map((p) => `
     <article class="pedido" data-id="${p.id}">
       <div class="top">
-        <div><span class="id">${p.id}</span><span class="estado e-${p.estado}">${{ pendiente: 'Por confirmar', pagado: 'Activa', canjeado: 'Usada', cancelado: 'Cancelado' }[p.estado]}</span></div>
+        <div><span class="id">${p.id}</span><span class="estado e-${p.estado}">${{ pendiente: 'Por confirmar', pagado: 'Activa', canjeado: 'Usada', cancelado: 'Cancelado' }[p.estado]}</span>${p.idioma === 'en' ? '<span class="estado" style="background:#1b2a3a;color:#7cc4ff">Inglés</span>' : ''}</div>
         <div class="monto">${colones(p.total)}</div>
       </div>
       <div class="det">
-        ${p.servicios.map((s) => esc(s.nombre)).join(' · ')}<br>
+        ${p.servicios.map((s) => esc(s.nombreEs || s.nombre)).join(' · ')}<br>
         Para <b>${esc(p.para)}</b> · De <b>${esc(p.de)}</b><br>
         Compró: <b>${esc(p.comprador.nombre)}</b> · ${esc(p.comprador.correo)} · <a href="https://wa.me/${esc(p.comprador.telefono.replace(/\D/g, '').replace(/^(?!506)(\d{8})$/, '506$1'))}" target="_blank" rel="noopener" style="color:#cfa03f">WhatsApp ${esc(p.comprador.telefono)}</a>
         ${p.destinatario.correo ? `<br>Tarjeta también para: ${esc(p.destinatario.correo)}` : ''}
@@ -178,7 +178,7 @@ function mostrarCodigo(p) {
   const est = { pendiente: 'pago sin confirmar', pagado: '✅ ACTIVA, se puede usar', canjeado: `⛔ YA SE USÓ (${fecha(p.canjeadoEn)})`, cancelado: '⛔ cancelada' }[p.estado];
   const vencida = p.vence && p.vence < new Date(Date.now() - 6 * 3600e3).toISOString().slice(0, 10);
   $('resultado-codigo').innerHTML = `<b>${p.codigo}</b>: ${est}${vencida && p.estado === 'pagado' ? ' · ⚠️ VENCIDA' : ''}<br>
-    ${p.servicios.map((s) => esc(s.nombre)).join(' · ')}<br>Para <b>${esc(p.para)}</b> · De <b>${esc(p.de)}</b> · Vence ${dia(p.vence)}`;
+    ${p.servicios.map((s) => esc(s.nombreEs || s.nombre)).join(' · ')}<br>Para <b>${esc(p.para)}</b> · De <b>${esc(p.de)}</b> · Vence ${dia(p.vence)}`;
 }
 $('consultar').addEventListener('click', async () => {
   try { mostrarCodigo((await api('POST', { accion: 'consultar', codigo: $('codigo').value })).pedido); }

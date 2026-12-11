@@ -95,6 +95,13 @@ export function maquetar(diseno, datos, medir) {
       if (!a.cortado) break;
     }
     if (a.cortado) a = ajustar(opciones[opciones.length - 1], f.ancho, TAM_CODIGO, TAM_MIN, 'codigo', medir);
+    if (f.debajo) {
+      // Diseños sin espacio dentro de la barra: la fecha va centrada debajo de su etiqueta.
+      const tam = Math.min(a.tam, 30);
+      const x = Math.round(f.centro - medir(a.texto, tam, 'codigo') / 2);
+      out.push({ texto: a.texto, x, y: base(f.y, tam), tam, fuente: 'codigo', color: col });
+      continue;
+    }
     out.push({ texto: a.texto, x: f.x, y: base(f.y, a.tam), tam: a.tam, fuente: 'codigo', color: '#ffffff' });
   }
   return out;

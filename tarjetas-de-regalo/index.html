@@ -8,6 +8,8 @@
 <title>Tarjetas de regalo · Hands &amp; Paradise Spa, San José</title>
 <meta name="description" content="Regala un masaje o facial en Hands and Paradise Spa (La Sabana, San José). Elige el diseño y los servicios, paga por SINPE Móvil y recibe la tarjeta de regalo en PDF por correo.">
 <link rel="canonical" href="https://handsandparadisespa.com/tarjetas-de-regalo/">
+<link rel="alternate" hreflang="es" href="https://handsandparadisespa.com/tarjetas-de-regalo/">
+<link rel="alternate" hreflang="en" href="https://handsandparadisespa.com/en/gift-cards/">
 <meta property="og:title" content="Tarjetas de regalo · Hands &amp; Paradise Spa">
 <meta property="og:description" content="Regala una experiencia de spa: elige diseño y servicios y recibe la tarjeta en PDF.">
 <meta property="og:type" content="website">
@@ -98,7 +100,7 @@ input:focus,textarea:focus,button:focus-visible,.diseno:focus-visible{outline:2p
 <header>
   <div class="barra">
     <a class="marca" href="/"><img src="/img/logo-de-hands-and-paradise-spa.webp" alt="" width="42" height="42">Hands &amp; Paradise</a>
-    <a class="volver" href="/">← Volver al sitio</a>
+    <div style="display:flex;gap:8px"><a class="volver" href="/en/gift-cards/" hreflang="en" lang="en">EN</a><a class="volver" href="/">← Volver al sitio</a></div>
   </div>
 </header>
 
@@ -186,197 +188,6 @@ input:focus,textarea:focus,button:focus-visible,.diseno:focus-visible{outline:2p
   </div>
 </main>
 
-<script type="module">
-import { maquetar, maquetarMensaje, textoServicios, FUENTES } from '/certificados/js/maquetar.mjs';
-
-const $ = (id) => document.getElementById(id);
-const colones = (n) => '₡' + String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-const lienzo = $('lienzo');
-const ctx = lienzo.getContext('2d');
-const css = (f, tam) => `${FUENTES[f].estilo} ${FUENTES[f].peso} ${tam}px "${FUENTES[f].familia}"`;
-const medir = (t, tam, f) => { ctx.font = css(f, tam); return ctx.measureText(t).width; };
-
-let cat, diseno, elegidos = [];
-const imagenes = {};
-
-// Mismas fuentes que el PDF, para que la vista previa sea fiel.
-await Promise.all(Object.values(FUENTES).map(async (f) => {
-  const ff = new FontFace(f.familia, `url(/certificados/fuentes/${f.archivo})`, { weight: String(f.peso), style: f.estilo });
-  document.fonts.add(await ff.load());
-}));
-
-cat = await fetch('/api/certificados/catalogo').then((r) => r.json());
-$('vigencia').textContent = cat.vigenciaMeses;
-$('nota-servicios').textContent = `Puedes elegir hasta ${cat.maxServicios} servicios por tarjeta. Los precios son los mismos del spa.`;
-
-// ---- diseños ----
-const pedidoDiseno = new URLSearchParams(location.search).get('diseno');
-cat.disenos.forEach((d, i) => {
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.className = 'diseno';
-  b.dataset.id = d.id;
-  b.innerHTML = `<img src="${d.mini}" alt="" loading="${i < 4 ? 'eager' : 'lazy'}" width="480" height="270"><span>${d.nombre}</span>`;
-  b.onclick = () => elegirDiseno(d.id);
-  $('disenos').appendChild(b);
-});
-function elegirDiseno(id) {
-  diseno = cat.disenos.find((d) => d.id === id) || cat.disenos[0];
-  document.querySelectorAll('.diseno').forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === diseno.id));
-  if (!imagenes[diseno.id]) {
-    const img = new Image();
-    img.src = diseno.imagen;
-    imagenes[diseno.id] = img.decode().then(() => img);
-  }
-  dibujar();
-}
-
-// ---- servicios ----
-const grupos = {};
-cat.servicios.forEach((s) => (grupos[s.categoria] ||= []).push(s));
-const VISIBLES = 6;
-for (const [nombre, lista] of Object.entries(grupos)) {
-  const h = document.createElement('div');
-  h.className = 'cat';
-  h.textContent = nombre;
-  $('servicios').appendChild(h);
-  const fila = (s) => {
-    const l = document.createElement('label');
-    l.className = 'servicio';
-    l.innerHTML = `<input type="checkbox" value="${s.id}"><span class="n"></span><span class="p">${colones(s.precio)}</span>`;
-    l.querySelector('.n').textContent = s.nombre;
-    return l;
-  };
-  lista.slice(0, VISIBLES).forEach((s) => $('servicios').appendChild(fila(s)));
-  if (lista.length > VISIBLES) {
-    const det = document.createElement('details');
-    det.className = 'mas';
-    det.innerHTML = `<summary>Ver ${lista.length - VISIBLES} más</summary>`;
-    lista.slice(VISIBLES).forEach((s) => det.appendChild(fila(s)));
-    $('servicios').appendChild(det);
-  }
-}
-$('servicios').addEventListener('change', (e) => {
-  const id = e.target.value;
-  if (e.target.checked) elegidos.push(id); else elegidos = elegidos.filter((x) => x !== id);
-  const lleno = elegidos.length >= cat.maxServicios;
-  document.querySelectorAll('#servicios input').forEach((i) => (i.disabled = lleno && !i.checked));
-  actualizar();
-});
-
-['para', 'de', 'mensaje'].forEach((id) => $(id).addEventListener('input', actualizar));
-
-const items = () => elegidos.map((id) => ({ ...cat.servicios.find((s) => s.id === id), cantidad: 1 }));
-
-let problema = '';
-function actualizar() {
-  const lista = items();
-  $('lista-resumen').innerHTML = lista.length
-    ? lista.map((s) => `<li><span></span><span>${colones(s.precio)}</span></li>`).join('')
-    : '<li><span>Aún no eliges servicios</span></li>';
-  if (lista.length) $('lista-resumen').querySelectorAll('li > span:first-child').forEach((sp, i) => (sp.textContent = lista[i].nombre));
-  $('total').textContent = colones(lista.reduce((t, s) => t + s.precio, 0));
-  dibujar();
-}
-
-async function dibujar() {
-  if (!diseno) return;
-  const img = await imagenes[diseno.id];
-  const datos = {
-    para: $('para').value.trim() || 'Nombre de quien recibe',
-    de: $('de').value.trim() || 'Tu nombre',
-    servicios: textoServicios(items()) || 'Servicios que elijas',
-    mensaje: $('mensaje').value.trim(),
-    codigo: 'HP-·····',
-    vence: '··/··/····',
-  };
-  ctx.clearRect(0, 0, lienzo.width, lienzo.height);
-  ctx.drawImage(img, 0, 0, lienzo.width, lienzo.height);
-  const ops = maquetar(diseno, datos, medir);
-  for (const o of ops) {
-    ctx.font = css(o.fuente, o.tam);
-    ctx.fillStyle = o.color;
-    const vacio = (o.texto === 'Nombre de quien recibe' || o.texto === 'Tu nombre' || o.texto === 'Servicios que elijas');
-    ctx.globalAlpha = vacio || o.fuente === 'codigo' ? 0.45 : 1;
-    ctx.fillText(o.texto, o.x, o.y);
-  }
-  ctx.globalAlpha = 1;
-
-  // ¿Cabe todo?
-  const m = maquetarMensaje(diseno.campos.mensaje, datos.mensaje, medir);
-  const largo = $('mensaje').value.length;
-  $('cuenta-msj').textContent = largo ? `${largo}/220` : '';
-  $('aviso-msj').textContent = m.cabe ? (diseno.campos.mensaje.lineas === 1 ? 'En este diseño cabe un mensaje corto (una línea).' : '') : 'El mensaje no cabe en este diseño: acórtalo un poco.';
-  $('aviso-msj').className = m.cabe ? '' : 'mal';
-  const cortado = ops.some((o) => o.fuente === 'campo' && o.texto.endsWith('…'));
-  problema = !m.cabe ? 'El mensaje es muy largo para este diseño.' : cortado ? 'El texto no cabe en la tarjeta: acorta los nombres o elige menos servicios.' : '';
-  if (problema || $('error').dataset.tipo === 'cabe') { $('error').textContent = problema; $('error').dataset.tipo = problema ? 'cabe' : ''; }
-}
-
-elegirDiseno(cat.disenos.some((d) => d.id === pedidoDiseno) ? pedidoDiseno : cat.disenos[0].id);
-actualizar();
-
-// ---- enviar ----
-$('form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const err = (t, el) => { $('error').textContent = t; $('error').dataset.tipo = ''; if (el) el.focus(); };
-  if (!elegidos.length) return err('Elige al menos un servicio.', document.querySelector('#servicios input'));
-  if (!$('para').value.trim()) return err('Escribe para quién es la tarjeta.', $('para'));
-  if (!$('de').value.trim()) return err('Escribe de parte de quién es.', $('de'));
-  if (problema) return err(problema, $('mensaje'));
-  if (!$('c-nombre').value.trim()) return err('Escribe tu nombre.', $('c-nombre'));
-  if (!$('c-correo').checkValidity() || !$('c-correo').value) return err('Revisa tu correo electrónico.', $('c-correo'));
-  if ($('c-tel').value.replace(/\D/g, '').replace(/^506/, '').length < 8) return err('Revisa tu número de WhatsApp.', $('c-tel'));
-  if (!$('d-correo').checkValidity()) return err('Revisa el correo de quien recibe el regalo.', $('d-correo'));
-  err('');
-  $('enviar').disabled = true;
-  $('enviar').textContent = 'Registrando pedido…';
-  try {
-    const r = await fetch('/api/certificados/pedido', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        diseno: diseno.id,
-        servicios: elegidos.map((id) => ({ id, cantidad: 1 })),
-        para: $('para').value, de: $('de').value, mensaje: $('mensaje').value,
-        comprador: { nombre: $('c-nombre').value, correo: $('c-correo').value, telefono: $('c-tel').value },
-        destinatario: { correo: $('d-correo').value },
-        web: $('web').value,
-      }),
-    });
-    const d = await r.json();
-    if (!r.ok) throw new Error(d.error || 'No pudimos registrar el pedido.');
-    mostrarPago(d);
-  } catch (ex) {
-    err(ex.message || 'No pudimos registrar el pedido. Revisa tu conexión e inténtalo de nuevo.');
-    $('enviar').disabled = false;
-    $('enviar').textContent = 'Continuar al pago';
-  }
-});
-
-function mostrarPago(d) {
-  $('armar').classList.add('oculto');
-  $('pago').classList.remove('oculto');
-  $('p-id').textContent = d.id;
-  document.querySelectorAll('.p-id').forEach((x) => (x.textContent = d.id));
-  $('p-total').textContent = colones(d.total);
-  $('p-total').dataset.valor = String(d.total);
-  $('p-num').textContent = d.sinpe.numero;
-  $('p-titular').textContent = d.sinpe.titular;
-  $('p-desc').textContent = 'Pedido ' + d.id;
-  $('p-correo').textContent = d.correo;
-  const dest = $('d-correo').value.trim();
-  $('p-dest').textContent = dest ? ` y a ${dest}` : '';
-  $('p-wa').href = 'https://wa.me/50660051314?text=' + encodeURIComponent(`Hola, ya hice el SINPE del pedido ${d.id} (tarjeta de regalo, ${colones(d.total)}). Les envío el comprobante.`);
-  window.scrollTo({ top: 0 });
-  $('pago').focus();
-}
-
-document.querySelectorAll('.copiar').forEach((b) => b.addEventListener('click', async () => {
-  const id = b.dataset.copiar;
-  const texto = id === 'p-total-n' ? $('p-total').dataset.valor : id === 'p-num' ? $('p-num').textContent.replace(/\D/g, '') : $(id).textContent;
-  try { await navigator.clipboard.writeText(texto); b.textContent = '¡Copiado!'; setTimeout(() => (b.textContent = 'Copiar'), 1500); } catch {}
-}));
-</script>
+<script type="module" src="/certificados/js/tienda.mjs"></script>
 </body>
 </html>
