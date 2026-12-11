@@ -107,3 +107,30 @@ export async function listar(limite = 200) {
   const db = await leerLocal();
   return Object.values(db.pedidos).sort((a, b) => b.creado.localeCompare(a.creado)).slice(0, limite);
 }
+
+// ---------- intentos fallidos de clave en el panel ----------
+// Cuenta las claves malas por IP; el contador se borra solo tras `segundos` sin nuevos fallos.
+const fallosLocal = new Map();
+const KF = (ip) => 'cert:fallos:' + ip;
+
+export async function fallosClave(ip) {
+  if (MODO_ALMACEN === 'upstash') return Number(await kv('GET', KF(ip))) || 0;
+  const f = fallosLocal.get(ip);
+  return f && f.hasta > Date.now() ? f.n : 0;
+}
+
+export async function registrarFalloClave(ip, segundos) {
+  if (MODO_ALMACEN === 'upstash') {
+    const n = await kv('INCR', KF(ip));
+    await kv('EXPIRE', KF(ip), segundos);
+    return n;
+  }
+  const n = (await fallosClave(ip)) + 1;
+  fallosLocal.set(ip, { n, hasta: Date.now() + segundos * 1000 });
+  return n;
+}
+
+export async function borrarFallosClave(ip) {
+  if (MODO_ALMACEN === 'upstash') await kv('DEL', KF(ip));
+  else fallosLocal.delete(ip);
+}

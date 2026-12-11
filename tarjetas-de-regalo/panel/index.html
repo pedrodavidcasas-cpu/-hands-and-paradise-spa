@@ -100,7 +100,7 @@ async function api(metodo, cuerpo) {
     body: cuerpo ? JSON.stringify(cuerpo) : undefined,
   });
   const d = await r.json().catch(() => ({}));
-  if (r.status === 401) { salir(); throw new Error('Clave incorrecta.'); }
+  if (r.status === 401 || r.status === 429) { salir(); throw new Error(d.error || 'Clave incorrecta.'); }
   if (!r.ok) throw new Error(d.error || 'Error ' + r.status);
   return d;
 }

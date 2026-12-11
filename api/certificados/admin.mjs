@@ -6,12 +6,13 @@
 import { listar, obtener, idPorCodigo } from '../_lib/almacen.mjs';
 import { confirmarPago, cancelar, canjear, enviarTarjeta, datosTarjeta, ErrorPedido } from '../_lib/pedidos.mjs';
 import { generarPdf } from '../_lib/pdf.mjs';
-import { json, leerJson, autorizado } from '../_lib/http.mjs';
+import { json, leerJson, verificarClave } from '../_lib/http.mjs';
 import { MODO_ALMACEN } from '../_lib/almacen.mjs';
 import { MODO_CORREO } from '../_lib/correo.mjs';
 
 export async function GET(req) {
-  if (!autorizado(req)) return json({ error: 'Clave incorrecta.' }, 401);
+  const rechazo = await verificarClave(req);
+  if (rechazo) return rechazo;
   const url = new URL(req.url);
   const id = url.searchParams.get('pdf');
   if (id) {
@@ -25,7 +26,8 @@ export async function GET(req) {
 }
 
 export async function POST(req) {
-  if (!autorizado(req)) return json({ error: 'Clave incorrecta.' }, 401);
+  const rechazo = await verificarClave(req);
+  if (rechazo) return rechazo;
   let b;
   try { b = await leerJson(req); } catch { return json({ error: 'Datos inválidos.' }, 400); }
   try {
