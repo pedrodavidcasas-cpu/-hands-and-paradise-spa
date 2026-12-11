@@ -184,6 +184,18 @@
     .js .reveal { opacity: 1; transform: none; }
     .card-surface:hover { transform: none; }
   }
+
+  /* Tarjetas de regalo (sección de la portada) */
+  .regalo-grid { display: grid; gap: 2.5rem; align-items: center; }
+  @media (min-width: 900px) { .regalo-grid { grid-template-columns: 1.1fr 1fr; gap: 4rem; } }
+  .regalo-tarjeta { display: block; position: relative; border-radius: 1rem; transform: rotate(-2.5deg); transition: transform .4s ease; }
+  .regalo-tarjeta::before { content: ""; position: absolute; inset: 8% -4% -6% 6%; border-radius: 1rem; background: radial-gradient(closest-side, rgba(207,160,63,.35), transparent); filter: blur(24px); z-index: -1; }
+  .regalo-tarjeta img { width: 100%; height: auto; border-radius: 1rem; box-shadow: 0 25px 50px -12px rgba(0,0,0,.7); border: 1px solid rgba(207,160,63,.35); }
+  .regalo-tarjeta:hover { transform: rotate(0) scale(1.02); }
+  .regalo-lista { list-style: none; padding: 0; margin: 0 0 2rem; display: grid; gap: .7rem; }
+  .regalo-lista li { display: flex; gap: .75rem; align-items: flex-start; color: rgba(244,236,216,.8); line-height: 1.5; }
+  .regalo-lista li::before { content: "✦"; color: #cfa03f; flex-shrink: 0; }
+  @media (prefers-reduced-motion: reduce) { .regalo-tarjeta, .regalo-tarjeta:hover { transform: none; } }
 </style>
 </head>
 <body class="antialiased texture">
@@ -201,6 +213,7 @@
       <a href="#servicios" class="nav-link hover:text-gold-300 focus-gold">Services</a>
       <a href="#insignia" class="nav-link hover:text-gold-300 focus-gold">Signature</a>
       <a href="#paquetes" class="nav-link hover:text-gold-300 focus-gold">Packages</a>
+      <a href="#regalos" class="nav-link hover:text-gold-300 focus-gold">Gift Cards</a>
       <a href="#galeria" class="nav-link hover:text-gold-300 focus-gold">Gallery</a>
       <a href="#contacto" class="nav-link hover:text-gold-300 focus-gold">Contact</a>
     </nav>
@@ -225,6 +238,7 @@
     <a href="#servicios" class="py-3 border-b border-gold-400/10 focus-gold">Services</a>
     <a href="#insignia" class="py-3 border-b border-gold-400/10 focus-gold">Signature Treatment</a>
     <a href="#paquetes" class="py-3 border-b border-gold-400/10 focus-gold">Packages</a>
+    <a href="#regalos" class="py-3 border-b border-gold-400/10 focus-gold">Gift Cards</a>
     <a href="#galeria" class="py-3 border-b border-gold-400/10 focus-gold">Gallery</a>
     <a href="#politicas" class="py-3 border-b border-gold-400/10 focus-gold">Policies</a>
     <a href="#contacto" class="py-3 focus-gold">Contact</a>
@@ -592,6 +606,28 @@
   </div>
 </section>
 
+<!-- TARJETAS DE REGALO -->
+<section id="regalos" class="py-14 sm:py-24 max-w-6xl mx-auto px-6 sm:px-8">
+  <div class="regalo-grid">
+    <a href="/en/gift-cards/" class="regalo-tarjeta reveal focus-gold" aria-label="Personalize your gift">
+      <img src="/certificados/disenos/muestra-en.webp" alt="Sample “A Special Occasion” gift card from Hands and Paradise Spa" width="960" height="540" loading="lazy" decoding="async">
+    </a>
+    <div class="reveal">
+      <p class="uppercase tracking-[0.3em] text-white text-xs mb-4 font-semibold">Gift cards</p>
+      <h2 class="font-display text-3xl sm:text-5xl font-bold text-gold-100 mb-5">Give an unforgettable moment</h2>
+      <div class="gold-line mb-6"></div>
+      <p class="text-gold-100/75 leading-relaxed mb-6">Surprise someone special with a wellness experience at Hands and Paradise Spa. You choose the design, the services and the message.</p>
+      <ul class="regalo-lista">
+        <li>8 designs for every occasion: birthdays, Mother’s Day, Valentine’s Day, Christmas and more.</li>
+        <li>Choose up to 3 services or a package, and write your personal message.</li>
+        <li>Pay by SINPE Móvil and get the gift card by email, ready to send or print.</li>
+        <li>Valid for 6 months from purchase.</li>
+      </ul>
+      <a href="/en/gift-cards/" class="btn-primary inline-flex items-center justify-center gap-2 font-semibold uppercase tracking-wider px-8 py-3.5 rounded-full text-sm shadow-lg shadow-black/40 focus-gold w-full sm:w-auto">🎁 Personalize your gift</a>
+    </div>
+  </div>
+</section>
+
 <!-- CONOCE EL SPA: GALERÍA + VIDEOS -->
 <section id="galeria" class="py-14 sm:py-24 bg-ink-800/40 border-y border-gold-400/10">
   <div class="max-w-7xl mx-auto px-6 sm:px-8">
@@ -845,6 +881,7 @@
         <li><a href="#servicios" class="hover:text-gold-300 focus-gold">Services</a></li>
         <li><a href="#insignia" class="hover:text-gold-300 focus-gold">Signature Treatment</a></li>
         <li><a href="#paquetes" class="hover:text-gold-300 focus-gold">Packages</a></li>
+        <li><a href="#regalos" class="hover:text-gold-300 focus-gold">Gift Cards</a></li>
         <li><a href="#galeria" class="hover:text-gold-300 focus-gold">Gallery</a></li>
         <li><a href="#politicas" class="hover:text-gold-300 focus-gold">Policies</a></li>
       </ul>
