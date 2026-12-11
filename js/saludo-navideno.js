@@ -54,6 +54,35 @@
     '@media (prefers-reduced-motion: reduce){.hp-saludo,.hp-saludo__texto{transition:none}.hp-saludo__texto{transform:none}' +
     '.hp-saludo.hp-visible .hp-saludo__oro{animation:none;background-position:50% 0}}';
 
+  // Pone el saludo en el espacio libre entre el menú y el título del hero,
+  // para que no tape las letras. Si el hero no está a la vista o no hay
+  // espacio suficiente, se queda centrado como antes.
+  function colocarSobreTitulo(capa, p) {
+    var hero = document.querySelector('#inicio');
+    var ref = hero && (hero.querySelector('.hero-in') || hero.querySelector('h1'));
+    if (!ref) return;
+    var header = document.querySelector('header');
+    var arriba = header ? Math.max(0, header.getBoundingClientRect().bottom) : 0;
+    var tope = ref.getBoundingClientRect().top;
+    var GAP = 12;
+    var disponible = tope - arriba - GAP * 2;
+    if (disponible < 40) return;
+
+    var tam = parseFloat(getComputedStyle(p).fontSize);
+    for (var i = 0; i < 6 && p.offsetHeight > disponible && tam > 30; i++) {
+      tam = Math.max(30, tam * disponible / p.offsetHeight * 0.97);
+      p.style.fontSize = tam + 'px';
+    }
+    var alto = p.offsetHeight;
+    if (alto > disponible) return;
+
+    var y = Math.max(arriba + GAP, tope - GAP - alto);
+    capa.style.alignItems = 'flex-start';
+    capa.style.paddingTop = y + 'px';
+    capa.style.background = 'radial-gradient(ellipse 70% ' + Math.round(alto * 1.1) + 'px at 50% ' +
+      Math.round(y + alto / 2) + 'px,rgba(11,11,10,.62),rgba(11,11,10,0) 78%)';
+  }
+
   function mostrar() {
     var estilo = document.createElement('style');
     estilo.textContent = css;
@@ -74,6 +103,7 @@
     });
     capa.appendChild(p);
     document.body.appendChild(capa);
+    colocarSobreTitulo(capa, p);
 
     // Doble rAF para que el navegador pinte opacity:0 antes de la transición.
     requestAnimationFrame(function () {
