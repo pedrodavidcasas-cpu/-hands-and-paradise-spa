@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="dark">
+<title>Panel · Tarjetas de regalo</title>
+<link rel="icon" href="/favicon.ico">
+<style>
+:root{--ink:#0b0b0a;--ink2:#141312;--ink3:#1d1b19;--oro:#cfa03f;--oro3:#f4e9c9;--txt:#efe6d2;--suave:#b9ad97;--rojo:#ff8a7a;--verde:#4ade80;--azul:#7cc4ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ink);color:var(--txt);font:15px/1.5 system-ui,Segoe UI,Arial,sans-serif}
+header{background:var(--ink2);border-bottom:1px solid rgba(207,160,63,.2);padding:12px 18px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+h1{font:600 19px Georgia,serif;color:var(--oro3);margin:0}
+main{max-width:1000px;margin:0 auto;padding:18px}
+.caja{background:var(--ink2);border:1px solid rgba(207,160,63,.15);border-radius:14px;padding:16px;margin-bottom:16px}
+h2{font:600 16px system-ui;margin:0 0 10px;color:var(--oro3)}
+input{background:var(--ink);border:1px solid rgba(207,160,63,.35);border-radius:9px;color:var(--txt);font:inherit;padding:10px 12px}
+button{border:0;border-radius:9px;padding:9px 14px;font:600 14px system-ui;cursor:pointer}
+.b-oro{background:var(--oro);color:var(--ink)}
+.b-verde{background:#16a34a;color:#fff}
+.b-gris{background:#2c2925;color:var(--txt)}
+.b-rojo{background:transparent;color:var(--rojo);border:1px solid rgba(255,138,122,.4)}
+button:disabled{opacity:.5;cursor:wait}
+.fila{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.filtros button[aria-pressed=true]{background:var(--oro);color:var(--ink)}
+.pedido{border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:14px;margin-bottom:10px;background:var(--ink3)}
+.pedido .top{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.id{font:700 17px ui-monospace,Consolas,monospace;color:var(--oro3)}
+.monto{font:700 18px system-ui;color:var(--oro3)}
+.estado{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:2px 10px;margin-left:8px;vertical-align:2px;text-transform:uppercase;letter-spacing:.05em}
+.e-pendiente{background:#3b2f12;color:#facc15}.e-pagado{background:#0f3320;color:var(--verde)}.e-canjeado{background:#1b2a3a;color:var(--azul)}.e-cancelado{background:#3a1b1b;color:var(--rojo)}
+.det{color:var(--suave);font-size:14px;margin:6px 0 10px}
+.det b{color:var(--txt);font-weight:600}
+.msg{padding:10px 12px;border-radius:9px;margin-bottom:14px;display:none}
+.msg.ok{display:block;background:#0f3320;color:var(--verde)}.msg.mal{display:block;background:#3a1b1b;color:var(--rojo)}
+.aviso{background:#3b2f12;color:#facc15;border-radius:9px;padding:9px 12px;font-size:13.5px;margin-bottom:14px}
+.vacio{color:var(--suave);text-align:center;padding:20px}
+#login{max-width:380px;margin:12vh auto}
+</style>
+</head>
+<body>
+<header>
+  <h1>Tarjetas de regalo · Panel del spa</h1>
+  <div class="fila"><button class="b-gris oculto" id="recargar" hidden>Actualizar</button><button class="b-gris" id="salir" hidden>Salir</button></div>
+</header>
+
+<main>
+  <form id="login" class="caja">
+    <h2>Entrar</h2>
+    <p style="color:var(--suave);font-size:14px;margin-top:0">Escribe la clave del panel.</p>
+    <div class="fila"><input type="password" id="clave" autocomplete="current-password" style="flex:1" required><button class="b-oro">Entrar</button></div>
+    <p id="login-error" style="color:var(--rojo);margin:8px 0 0"></p>
+  </form>
+
+  <div id="app" hidden>
+    <div id="modo"></div>
+    <div id="msg" class="msg" role="status"></div>
+
+    <section class="caja">
+      <h2>Usar una tarjeta (cuando la persona llega al spa)</h2>
+      <form id="f-canje" class="fila">
+        <input id="codigo" placeholder="HP-XXXXX" autocomplete="off" style="text-transform:uppercase;flex:1;min-width:160px">
+        <button type="button" class="b-gris" id="consultar">Consultar</button>
+        <button class="b-oro">Marcar como usada</button>
+      </form>
+      <div id="resultado-codigo" class="det"></div>
+    </section>
+
+    <section class="caja">
+      <div class="fila filtros" style="justify-content:space-between;margin-bottom:12px">
+        <h2 style="margin:0">Pedidos</h2>
+        <div class="fila">
+          <button class="b-gris" data-f="pendiente" aria-pressed="true">Por confirmar</button>
+          <button class="b-gris" data-f="pagado">Activas</button>
+          <button class="b-gris" data-f="canjeado">Usadas</button>
+          <button class="b-gris" data-f="todos">Todos</button>
+        </div>
+      </div>
+      <div id="lista"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const colones = (n) => '₡' + String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+const fecha = (iso) => iso ? new Date(iso).toLocaleString('es-CR', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+const dia = (ymd) => ymd ? ymd.split('-').reverse().join('/') : '';
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let clave = sessionStorage.getItem('hp-panel') || '';
+let pedidos = [];
+let filtro = 'pendiente';
+
+async function api(metodo, cuerpo) {
+  const r = await fetch('/api/certificados/admin', {
+    method: metodo,
+    headers: { 'x-clave': clave, ...(cuerpo ? { 'Content-Type': 'application/json' } : {}) },
+    body: cuerpo ? JSON.stringify(cuerpo) : undefined,
+  });
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401) { salir(); throw new Error('Clave incorrecta.'); }
+  if (!r.ok) throw new Error(d.error || 'Error ' + r.status);
+  return d;
+}
+
+function aviso(t, ok = true) { const m = $('msg'); m.textContent = t; m.className = 'msg ' + (ok ? 'ok' : 'mal'); clearTimeout(m._t); m._t = setTimeout(() => (m.className = 'msg'), 7000); }
+
+async function cargar() {
+  const d = await api('GET');
+  pedidos = d.pedidos;
+  $('modo').innerHTML = d.modo.correo === 'local' || d.modo.almacen === 'local'
+    ? `<div class="aviso">Modo de prueba local: ${d.modo.correo === 'local' ? 'los correos NO se envían (se guardan en la carpeta .datos/correos)' : ''}${d.modo.correo === 'local' && d.modo.almacen === 'local' ? ' y ' : ''}${d.modo.almacen === 'local' ? 'los pedidos se guardan en .datos/certificados.json' : ''}.</div>` : '';
+  pintar();
+}
+
+function pintar() {
+  const lista = pedidos.filter((p) => filtro === 'todos' || p.estado === filtro);
+  const cuenta = (e) => pedidos.filter((p) => p.estado === e).length;
+  document.querySelector('[data-f=pendiente]').textContent = `Por confirmar (${cuenta('pendiente')})`;
+  document.querySelector('[data-f=pagado]').textContent = `Activas (${cuenta('pagado')})`;
+  if (!lista.length) { $('lista').innerHTML = '<p class="vacio">No hay pedidos aquí.</p>'; return; }
+  $('lista').innerHTML = lista.map((p) => `
+    <article class="pedido" data-id="${p.id}">
+      <div class="top">
+        <div><span class="id">${p.id}</span><span class="estado e-${p.estado}">${{ pendiente: 'Por confirmar', pagado: 'Activa', canjeado: 'Usada', cancelado: 'Cancelado' }[p.estado]}</span></div>
+        <div class="monto">${colones(p.total)}</div>
+      </div>
+      <div class="det">
+        ${p.servicios.map((s) => esc(s.nombre)).join(' · ')}<br>
+        Para <b>${esc(p.para)}</b> · De <b>${esc(p.de)}</b><br>
+        Compró: <b>${esc(p.comprador.nombre)}</b> · ${esc(p.comprador.correo)} · <a href="https://wa.me/${esc(p.comprador.telefono.replace(/\D/g, '').replace(/^(?!506)(\d{8})$/, '506$1'))}" target="_blank" rel="noopener" style="color:#cfa03f">WhatsApp ${esc(p.comprador.telefono)}</a>
+        ${p.destinatario.correo ? `<br>Tarjeta también para: ${esc(p.destinatario.correo)}` : ''}
+        <br>Pedido: ${fecha(p.creado)}${p.codigo ? ` · Código <b>${p.codigo}</b> · Vence ${dia(p.vence)}` : ''}${p.canjeadoEn ? ` · Usada ${fecha(p.canjeadoEn)}` : ''}
+      </div>
+      <div class="fila">
+        ${p.estado === 'pendiente' ? `<button class="b-verde" data-a="confirmar">Confirmar pago y enviar tarjeta</button><button class="b-rojo" data-a="cancelar">Cancelar pedido</button>` : ''}
+        ${p.codigo ? `<button class="b-gris" data-a="pdf">Ver PDF</button>` : ''}
+        ${p.estado === 'pagado' ? `<button class="b-gris" data-a="reenviar">Reenviar correo</button>` : ''}
+      </div>
+    </article>`).join('');
+}
+
+$('lista').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-a]');
+  if (!b) return;
+  const id = b.closest('[data-id]').dataset.id;
+  const p = pedidos.find((x) => x.id === id);
+  const a = b.dataset.a;
+  if (a === 'pdf') {
+    const r = await fetch('/api/certificados/admin?pdf=' + id, { headers: { 'x-clave': clave } });
+    if (!r.ok) return aviso('No se pudo abrir el PDF.', false);
+    window.open(URL.createObjectURL(await r.blob()), '_blank');
+    return;
+  }
+  const preguntas = {
+    confirmar: `¿Ya llegó el SINPE de ${colones(p.total)} con la descripción "Pedido ${id}"?\n\nAl confirmar se crea el código y se envía la tarjeta por correo.`,
+    cancelar: `¿Cancelar el pedido ${id}? (solo si no se pagó)`,
+    reenviar: `¿Reenviar la tarjeta ${p.codigo} por correo?`,
+  };
+  if (!confirm(preguntas[a])) return;
+  b.disabled = true;
+  try {
+    const d = await api('POST', { accion: a, id });
+    aviso({ confirmar: `Listo: tarjeta ${d.pedido.codigo} creada y enviada.`, cancelar: `Pedido ${id} cancelado.`, reenviar: 'Correo reenviado.' }[a]);
+    await cargar();
+  } catch (ex) { aviso(ex.message, false); b.disabled = false; await cargar().catch(() => {}); }
+});
+
+document.querySelectorAll('[data-f]').forEach((b) => b.addEventListener('click', () => {
+  filtro = b.dataset.f;
+  document.querySelectorAll('[data-f]').forEach((x) => x.setAttribute('aria-pressed', x === b));
+  pintar();
+}));
+
+function mostrarCodigo(p) {
+  const est = { pendiente: 'pago sin confirmar', pagado: '✅ ACTIVA, se puede usar', canjeado: `⛔ YA SE USÓ (${fecha(p.canjeadoEn)})`, cancelado: '⛔ cancelada' }[p.estado];
+  const vencida = p.vence && p.vence < new Date(Date.now() - 6 * 3600e3).toISOString().slice(0, 10);
+  $('resultado-codigo').innerHTML = `<b>${p.codigo}</b>: ${est}${vencida && p.estado === 'pagado' ? ' · ⚠️ VENCIDA' : ''}<br>
+    ${p.servicios.map((s) => esc(s.nombre)).join(' · ')}<br>Para <b>${esc(p.para)}</b> · De <b>${esc(p.de)}</b> · Vence ${dia(p.vence)}`;
+}
+$('consultar').addEventListener('click', async () => {
+  try { mostrarCodigo((await api('POST', { accion: 'consultar', codigo: $('codigo').value })).pedido); }
+  catch (ex) { $('resultado-codigo').textContent = ex.message; }
+});
+$('f-canje').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const c = $('codigo').value.trim().toUpperCase();
+  if (!c) return;
+  if (!confirm(`¿Marcar la tarjeta ${c} como usada? Ya no se podrá usar otra vez.`)) return;
+  try {
+    const d = await api('POST', { accion: 'canjear', codigo: c });
+    mostrarCodigo(d.pedido);
+    aviso(`Tarjeta ${c} marcada como usada.`);
+    await cargar();
+  } catch (ex) { $('resultado-codigo').textContent = ex.message; aviso(ex.message, false); }
+});
+
+$('login').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  clave = $('clave').value;
+  try { await cargar(); entrar(); } catch (ex) { $('login-error').textContent = ex.message; }
+});
+function entrar() { sessionStorage.setItem('hp-panel', clave); $('login').hidden = true; $('app').hidden = false; $('salir').hidden = false; $('recargar').hidden = false; }
+function salir() { sessionStorage.removeItem('hp-panel'); clave = ''; $('login').hidden = false; $('app').hidden = true; $('salir').hidden = true; $('recargar').hidden = true; }
+$('salir').onclick = salir;
+$('recargar').onclick = () => cargar().then(() => aviso('Actualizado.')).catch((ex) => aviso(ex.message, false));
+if (clave) cargar().then(entrar).catch(() => salir());
+</script>
+</body>
+</html>

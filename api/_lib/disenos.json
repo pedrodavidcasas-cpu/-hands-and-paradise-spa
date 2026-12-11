@@ -1,0 +1,358 @@
+{
+ "ancho": 1672,
+ "alto": 941,
+ "disenos": [
+  {
+   "id": "navidad",
+   "nombre": "Feliz Navidad",
+   "color": "#14532d",
+   "temporada": "navidad",
+   "imagen": "/certificados/disenos/navidad.jpg",
+   "mini": "/certificados/disenos/navidad-mini.webp",
+   "campos": {
+    "para": {
+     "x": 850,
+     "y": 363,
+     "ancho": 710
+    },
+    "de": {
+     "x": 816,
+     "y": 435,
+     "ancho": 744
+    },
+    "servicios": {
+     "x": 962,
+     "y": 509,
+     "ancho": 598
+    },
+    "mensaje": {
+     "x1": 930,
+     "x": 738,
+     "y": 585,
+     "paso": 44,
+     "lineas": 3,
+     "derecha": 1560,
+     "fondo": 706
+    },
+    "codigo": {
+     "x": 937,
+     "y": 787,
+     "ancho": 185
+    },
+    "vence": {
+     "x": 1359,
+     "y": 787,
+     "ancho": 133
+    }
+   }
+  },
+  {
+   "id": "ocasion-especial",
+   "nombre": "Una Ocasión Especial",
+   "color": "#14532d",
+   "temporada": null,
+   "imagen": "/certificados/disenos/ocasion-especial.jpg",
+   "mini": "/certificados/disenos/ocasion-especial-mini.webp",
+   "campos": {
+    "para": {
+     "x": 836,
+     "y": 366,
+     "ancho": 718
+    },
+    "de": {
+     "x": 797,
+     "y": 437,
+     "ancho": 757
+    },
+    "servicios": {
+     "x": 958,
+     "y": 512,
+     "ancho": 596
+    },
+    "mensaje": {
+     "x1": 922,
+     "x": 720,
+     "y": 590,
+     "paso": 44,
+     "lineas": 3,
+     "derecha": 1554,
+     "fondo": 708
+    },
+    "codigo": {
+     "x": 924,
+     "y": 789,
+     "ancho": 193
+    },
+    "vence": {
+     "x": 1359,
+     "y": 789,
+     "ancho": 127
+    }
+   }
+  },
+  {
+   "id": "cumpleanos",
+   "nombre": "Feliz Cumpleaños",
+   "color": "#1c1917",
+   "temporada": null,
+   "imagen": "/certificados/disenos/cumpleanos.jpg",
+   "mini": "/certificados/disenos/cumpleanos-mini.webp",
+   "campos": {
+    "para": {
+     "x": 679,
+     "y": 334,
+     "ancho": 883
+    },
+    "de": {
+     "x": 647,
+     "y": 416,
+     "ancho": 915
+    },
+    "servicios": {
+     "x": 787,
+     "y": 496,
+     "ancho": 775
+    },
+    "mensaje": {
+     "x1": 757,
+     "x": 576,
+     "y": 580,
+     "paso": 44,
+     "lineas": 3,
+     "derecha": 1562,
+     "fondo": 712
+    },
+    "codigo": {
+     "x": 772,
+     "y": 784,
+     "ancho": 180
+    },
+    "vence": {
+     "x": 1423,
+     "y": 784,
+     "ancho": 133
+    }
+   }
+  },
+  {
+   "id": "san-valentin",
+   "nombre": "Feliz San Valentín",
+   "color": "#7f1d1d",
+   "temporada": null,
+   "imagen": "/certificados/disenos/san-valentin.jpg",
+   "mini": "/certificados/disenos/san-valentin-mini.webp",
+   "campos": {
+    "para": {
+     "x": 853,
+     "y": 390,
+     "ancho": 679
+    },
+    "de": {
+     "x": 823,
+     "y": 459,
+     "ancho": 709
+    },
+    "servicios": {
+     "x": 957,
+     "y": 526,
+     "ancho": 575
+    },
+    "mensaje": {
+     "x1": 926,
+     "x": 756,
+     "y": 593,
+     "paso": 44,
+     "lineas": 3,
+     "derecha": 1532,
+     "fondo": 706
+    },
+    "codigo": {
+     "x": 939,
+     "y": 785,
+     "ancho": 151
+    },
+    "vence": {
+     "x": 1306,
+     "y": 785,
+     "ancho": 94
+    }
+   }
+  },
+  {
+   "id": "dia-de-la-madre",
+   "nombre": "Día de la Madre",
+   "color": "#831843",
+   "temporada": null,
+   "imagen": "/certificados/disenos/dia-de-la-madre.jpg",
+   "mini": "/certificados/disenos/dia-de-la-madre-mini.webp",
+   "campos": {
+    "para": {
+     "x": 590,
+     "y": 355,
+     "ancho": 934
+    },
+    "de": {
+     "x": 558,
+     "y": 432,
+     "ancho": 966
+    },
+    "servicios": {
+     "x": 694,
+     "y": 508,
+     "ancho": 830
+    },
+    "mensaje": {
+     "x1": 662,
+     "x": 494,
+     "y": 590,
+     "paso": 44,
+     "lineas": 3,
+     "derecha": 1524,
+     "fondo": 726
+    },
+    "codigo": {
+     "x": 682,
+     "y": 806,
+     "ancho": 207
+    },
+    "vence": {
+     "x": 1375,
+     "y": 806,
+     "ancho": 144
+    }
+   }
+  },
+  {
+   "id": "dia-del-padre",
+   "nombre": "Feliz Día del Padre",
+   "color": "#1e3a8a",
+   "temporada": null,
+   "imagen": "/certificados/disenos/dia-del-padre.jpg",
+   "mini": "/certificados/disenos/dia-del-padre-mini.webp",
+   "campos": {
+    "para": {
+     "x": 676,
+     "y": 333,
+     "ancho": 886
+    },
+    "de": {
+     "x": 645,
+     "y": 415,
+     "ancho": 917
+    },
+    "servicios": {
+     "x": 787,
+     "y": 495,
+     "ancho": 775
+    },
+    "mensaje": {
+     "x1": 751,
+     "x": 581,
+     "y": 580,
+     "paso": 44,
+     "lineas": 3,
+     "derecha": 1562,
+     "fondo": 708
+    },
+    "codigo": {
+     "x": 769,
+     "y": 780,
+     "ancho": 186
+    },
+    "vence": {
+     "x": 1416,
+     "y": 780,
+     "ancho": 148
+    }
+   }
+  },
+  {
+   "id": "dia-de-la-mujer",
+   "nombre": "Feliz Día de la Mujer",
+   "color": "#581c87",
+   "temporada": null,
+   "imagen": "/certificados/disenos/dia-de-la-mujer.jpg",
+   "mini": "/certificados/disenos/dia-de-la-mujer-mini.webp",
+   "campos": {
+    "para": {
+     "x": 693,
+     "y": 337,
+     "ancho": 859
+    },
+    "de": {
+     "x": 662,
+     "y": 414,
+     "ancho": 890
+    },
+    "servicios": {
+     "x": 794,
+     "y": 492,
+     "ancho": 758
+    },
+    "mensaje": {
+     "x1": 770,
+     "x": 597,
+     "y": 575,
+     "paso": 44,
+     "lineas": 3,
+     "derecha": 1552,
+     "fondo": 698
+    },
+    "codigo": {
+     "x": 778,
+     "y": 769,
+     "ancho": 219
+    },
+    "vence": {
+     "x": 1235,
+     "y": 769,
+     "ancho": 199
+    }
+   }
+  },
+  {
+   "id": "dia-del-hombre",
+   "nombre": "Feliz Día del Hombre",
+   "color": "#14532d",
+   "temporada": null,
+   "imagen": "/certificados/disenos/dia-del-hombre.jpg",
+   "mini": "/certificados/disenos/dia-del-hombre-mini.webp",
+   "campos": {
+    "para": {
+     "x": 893,
+     "y": 378,
+     "ancho": 641
+    },
+    "de": {
+     "x": 858,
+     "y": 460,
+     "ancho": 676
+    },
+    "servicios": {
+     "x": 1033,
+     "y": 541,
+     "ancho": 501
+    },
+    "mensaje": {
+     "x1": 993,
+     "x": 789,
+     "y": 627,
+     "paso": 44,
+     "lineas": 1,
+     "derecha": 1534,
+     "fondo": 668
+    },
+    "codigo": {
+     "x": 999,
+     "y": 781,
+     "ancho": 179
+    },
+    "vence": {
+     "x": 1424,
+     "y": 781,
+     "ancho": 96
+    }
+   }
+  }
+ ]
+}
