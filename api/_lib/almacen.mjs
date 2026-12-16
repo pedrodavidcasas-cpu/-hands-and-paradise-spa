@@ -1,10 +1,13 @@
 // Dónde se guardan los pedidos de tarjetas de regalo.
 // - En local (sin variables de Upstash): un archivo JSON en .datos/ (no se sube a Git).
-// - En producción: Upstash Redis (KV_REST_API_URL / KV_REST_API_TOKEN, o UPSTASH_REDIS_REST_*).
+// - En producción: Upstash Redis (CERTIFICADOS_SPA_KV_REST_API_URL / _TOKEN, que creó Vercel al conectarla;
+//   también acepta KV_REST_API_* o UPSTASH_REDIS_REST_*).
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 
-const URL_KV = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
-const TOKEN_KV = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+const URL_KV =
+  process.env.CERTIFICADOS_SPA_KV_REST_API_URL || process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
+const TOKEN_KV =
+  process.env.CERTIFICADOS_SPA_KV_REST_API_TOKEN || process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
 export const MODO_ALMACEN = URL_KV && TOKEN_KV ? 'upstash' : 'local';
 
 // ---------- local ----------
