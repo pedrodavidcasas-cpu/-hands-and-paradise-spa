@@ -19,6 +19,7 @@ export async function enviarCorreo({ para, asunto, html, adjuntos = [], responde
         to: [para],
         subject: asunto,
         html,
+        text: aTexto(html), // versión de texto plano: ayuda a no caer en spam
         reply_to: responderA,
         attachments: adjuntos.map((a) => ({ filename: a.nombre, content: a.contenido.toString('base64') })),
       }),
@@ -35,6 +36,21 @@ export async function enviarCorreo({ para, asunto, html, adjuntos = [], responde
     `Adjuntos: ${adjuntos.map((a) => `<a href="${base}_${esc(a.nombre)}">${esc(a.nombre)}</a>`).join(', ') || 'ninguno'}</div>`;
   await writeFile(new URL(base + '.html', carpeta), cabecera + html);
   for (const a of adjuntos) await writeFile(new URL(base + '_' + a.nombre, carpeta), a.contenido);
+}
+
+// Convierte el HTML del correo en texto legible (saltos de línea en bloques, enlaces como "texto (url)").
+export function aTexto(html) {
+  return String(html)
+    .replace(/<(style|script|head)[\s\S]*?<\/\1>/gi, '')
+    .replace(/<a\s[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi, (_, url, t) => `${t.replace(/<[^>]+>/g, '').trim()} (${url})`)
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|h[1-6]|li|tr|table)>/gi, '\n')
+    .replace(/<li[^>]*>/gi, '• ')
+    .replace(/<\/t[dh]>/gi, '  ')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
+    .replace(/[ \t]+\n/g, '\n').replace(/\n[ \t]+/g, '\n').replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
 export const esc = (s) =>
