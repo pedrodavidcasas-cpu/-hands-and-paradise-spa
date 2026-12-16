@@ -1,0 +1,7 @@
+{
+  "functions": {
+    "api/**/*.mjs": {
+      "includeFiles": "{certificados/fuentes/**,certificados/disenos/**/*.jpg,api/_lib/disenos.json}"
+    }
+  }
+}
