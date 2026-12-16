@@ -1,0 +1,287 @@
+// Lógica de los pedidos de tarjetas de regalo (español e inglés).
+// Flujo: pedido (pendiente) → el spa ve el SINPE y confirma (pagado: se crea el
+// código y se envía el PDF) → la persona lo usa en el spa (canjeado).
+// La tarjeta NO existe ni se envía hasta que el spa confirma el pago.
+// Los correos al cliente van en su idioma; el aviso al spa, siempre en español.
+import { randomInt } from 'node:crypto';
+import { POR_ID, MAX_SERVICIOS, VIGENCIA_MESES, SINPE, SPA, colones, enIdioma } from './catalogo.mjs';
+import { disenoPorId, disenosDisponibles } from './disenos.mjs';
+import { maquetarMensaje, maquetar, textoServicios } from '../../certificados/js/maquetar.mjs';
+import { generarPdf, medidor } from './pdf.mjs';
+import * as db from './almacen.mjs';
+import { enviarCorreo, esc } from './correo.mjs';
+
+const LETRAS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // sin 0/O, 1/I/L
+const aleatorio = (n) => Array.from({ length: n }, () => LETRAS[randomInt(LETRAS.length)]).join('');
+
+const limpiar = (v, max) => String(v ?? '').replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+const correoValido = (c) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(c) && c.length <= 120;
+
+// Montos: ₡64.500 en español, ₡64,500 en inglés (como en cada versión del sitio).
+const monto = (n, idioma) => (idioma === 'en' ? colones(n).replace(/\./g, ',') : colones(n));
+
+export class ErrorPedido extends Error {}
+
+const ERR = {
+  es: {
+    bot: 'No se pudo procesar el pedido.', diseno: 'Elige un diseño.', para: 'Escribe para quién es la tarjeta.', de: 'Escribe de parte de quién es.',
+    servicio: 'Elige al menos un servicio.', max: (n) => `Puedes elegir hasta ${n} servicios distintos por tarjeta.`, nombre: 'Escribe tu nombre.',
+    correo: 'Revisa tu correo electrónico.', tel: 'Revisa tu número de WhatsApp.', destino: 'Revisa el correo de la persona que recibe el regalo.',
+    mensaje: 'El mensaje es muy largo para este diseño. Acórtalo un poco.', cabe: 'El texto no cabe en la tarjeta. Acorta los nombres o elige menos servicios.',
+  },
+  en: {
+    bot: 'The order could not be processed.', diseno: 'Choose a design.', para: 'Enter who the gift card is for.', de: 'Enter who it is from.',
+    servicio: 'Choose at least one service.', max: (n) => `You can choose up to ${n} different services per card.`, nombre: 'Enter your name.',
+    correo: 'Please check your email address.', tel: 'Please check your WhatsApp number.', destino: 'Please check the recipient’s email address.',
+    mensaje: 'The message is too long for this design. Please shorten it.', cabe: 'The text doesn’t fit on the card. Shorten the names or choose fewer services.',
+  },
+};
+
+export async function crearPedido(entrada) {
+  const idioma = entrada.idioma === 'en' ? 'en' : 'es';
+  const E = ERR[idioma];
+  if (entrada.web) throw new ErrorPedido(E.bot); // trampa para bots
+
+  const diseno = disenoPorId(entrada.diseno);
+  if (!diseno || !disenosDisponibles(idioma).some((d) => d.id === diseno.id)) throw new ErrorPedido(E.diseno);
+
+  const para = limpiar(entrada.para, 60);
+  const de = limpiar(entrada.de, 60);
+  const mensaje = limpiar(entrada.mensaje, 220);
+  if (!para) throw new ErrorPedido(E.para);
+  if (!de) throw new ErrorPedido(E.de);
+
+  const lista = Array.isArray(entrada.servicios) ? entrada.servicios : [];
+  const items = [];
+  for (const s of lista) {
+    const base = POR_ID[s && s.id];
+    const cantidad = Math.max(1, Math.min(5, parseInt(s && s.cantidad, 10) || 1));
+    if (!base || items.some((i) => i.id === base.id)) continue;
+    const srv = enIdioma(base, idioma);
+    items.push({ id: srv.id, nombre: srv.nombre, corto: srv.corto, nombreEs: base.nombre, precio: srv.precio, cantidad });
+  }
+  if (!items.length) throw new ErrorPedido(E.servicio);
+  if (items.length > MAX_SERVICIOS) throw new ErrorPedido(E.max(MAX_SERVICIOS));
+
+  const comprador = {
+    nombre: limpiar(entrada.comprador?.nombre, 80),
+    correo: limpiar(entrada.comprador?.correo, 120).toLowerCase(),
+    telefono: limpiar(entrada.comprador?.telefono, 20).replace(/[^\d+]/g, ''),
+  };
+  if (!comprador.nombre) throw new ErrorPedido(E.nombre);
+  if (!correoValido(comprador.correo)) throw new ErrorPedido(E.correo);
+  if (comprador.telefono.replace(/^\+/, '').length < 8) throw new ErrorPedido(E.tel);
+
+  const correoDestino = limpiar(entrada.destinatario?.correo, 120).toLowerCase();
+  if (correoDestino && !correoValido(correoDestino)) throw new ErrorPedido(E.destino);
+
+  // ¿Cabe todo en la tarjeta?
+  const serviciosTexto = textoServicios(items);
+  const medir = await medidor();
+  if (!maquetarMensaje(diseno.campos.mensaje, mensaje, medir).cabe) throw new ErrorPedido(E.mensaje);
+  const prueba = maquetar(diseno, { para, de, servicios: serviciosTexto }, medir);
+  if (prueba.some((o) => o.texto.endsWith('…'))) throw new ErrorPedido(E.cabe);
+
+  const total = items.reduce((t, i) => t + i.precio * i.cantidad, 0);
+  const datos = {
+    estado: 'pendiente',
+    creado: new Date().toISOString(),
+    idioma,
+    diseno: diseno.id,
+    para, de, mensaje,
+    servicios: items,
+    serviciosTexto,
+    total,
+    comprador,
+    destinatario: { correo: correoDestino || null },
+  };
+  let pedido;
+  for (let i = 0; i < 5 && !pedido; i++) {
+    const p = { id: 'P' + aleatorio(5), ...datos };
+    if (await db.crear(p)) pedido = p;
+  }
+  if (!pedido) throw new Error('No se pudo crear el número de pedido');
+
+  // Avisos (si fallan, el pedido igual queda creado).
+  const T = TEXTOS[idioma];
+  const avisos = await Promise.allSettled([
+    enviarCorreo({ para: comprador.correo, asunto: T.asuntoInstrucciones(pedido), html: correoInstrucciones(pedido), responderA: SPA.correo }),
+    enviarCorreo({ para: SPA.correo, asunto: `Nuevo pedido de tarjeta de regalo ${pedido.id} · ${colones(total)}${idioma === 'en' ? ' (inglés)' : ''}`, html: correoAvisoSpa(pedido), responderA: comprador.correo }),
+  ]);
+  avisos.filter((a) => a.status === 'rejected').forEach((a) => console.error('Correo no enviado:', a.reason));
+
+  return pedido;
+}
+
+const sumarMeses = (fecha, m) => {
+  const d = new Date(fecha);
+  d.setUTCMonth(d.getUTCMonth() + m);
+  return d.toISOString().slice(0, 10);
+};
+const MESES_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+// Fecha para la tarjeta, con alternativas más cortas por si no cabe.
+export const fechaCorta = (iso, idioma = 'es') => {
+  const [a, m, d] = iso.split('-');
+  if (idioma === 'en') return [`${MESES_EN[+m - 1]} ${+d}, ${a}`, `${+d} ${MESES_EN[+m - 1]} ${a.slice(2)}`];
+  return [`${d}/${m}/${a}`, `${d}/${m}/${a.slice(2)}`];
+};
+
+export const datosTarjeta = (p) => ({ ...p, servicios: p.serviciosTexto, vence: p.vence ? fechaCorta(p.vence, p.idioma) : null });
+
+export async function confirmarPago(id, confirmadoPor = 'spa') {
+  const p = await db.obtener(id);
+  if (!p) throw new ErrorPedido('Ese pedido no existe.');
+  if (p.estado !== 'pendiente') throw new ErrorPedido(`Este pedido ya está ${p.estado}.`);
+
+  let codigo;
+  for (let i = 0; i < 8 && !codigo; i++) {
+    const c = 'HP-' + aleatorio(5);
+    if (await db.reservarCodigo(c, id)) codigo = c;
+  }
+  if (!codigo) throw new Error('No se pudo generar un código único');
+  const ahora = new Date().toISOString();
+  const pagado = await db.actualizar(id, 'pendiente', {
+    estado: 'pagado', codigo, pagadoEn: ahora, confirmadoPor, vence: sumarMeses(ahora, VIGENCIA_MESES),
+  });
+  if (!pagado) throw new ErrorPedido('Otra persona ya confirmó este pedido.');
+  await enviarTarjeta(pagado);
+  return pagado;
+}
+
+export async function enviarTarjeta(p) {
+  const T = TEXTOS[p.idioma || 'es'];
+  const pdf = await generarPdf(datosTarjeta(p));
+  const adjuntos = [{ nombre: `${T.archivo}-${p.codigo}.pdf`, contenido: pdf }];
+  const envios = [];
+  if (p.destinatario.correo) {
+    envios.push(enviarCorreo({ para: p.destinatario.correo, asunto: T.asuntoRegalo(p), html: correoRegalo(p), adjuntos, responderA: SPA.correo }));
+  }
+  envios.push(enviarCorreo({ para: p.comprador.correo, asunto: T.asuntoLista(p), html: correoComprador(p), adjuntos, responderA: SPA.correo }));
+  const r = await Promise.allSettled(envios);
+  const fallos = r.filter((x) => x.status === 'rejected');
+  if (fallos.length) throw new Error('El pago quedó confirmado, pero no se pudo enviar el correo: ' + fallos[0].reason.message);
+}
+
+export async function canjear(codigo) {
+  const id = await db.idPorCodigo(String(codigo || '').trim().toUpperCase());
+  const p = id && (await db.obtener(id));
+  if (!p) throw new ErrorPedido('Ese código no existe.');
+  if (p.estado === 'canjeado') throw new ErrorPedido(`Este código ya se usó el ${new Date(p.canjeadoEn).toLocaleDateString('es-CR')}.`);
+  if (p.estado !== 'pagado') throw new ErrorPedido('Este código no está activo.');
+  const hoyCR = new Date(Date.now() - 6 * 3600 * 1000).toISOString().slice(0, 10);
+  if (p.vence < hoyCR) throw new ErrorPedido(`Este código venció el ${fechaCorta(p.vence)[0]}.`);
+  const r = await db.actualizar(id, 'pagado', { estado: 'canjeado', canjeadoEn: new Date().toISOString() });
+  if (!r) throw new ErrorPedido('Este código ya se usó.');
+  return r;
+}
+
+export async function cancelar(id) {
+  const r = await db.actualizar(id, 'pendiente', { estado: 'cancelado', canceladoEn: new Date().toISOString() });
+  if (!r) throw new ErrorPedido('Solo se pueden cancelar pedidos pendientes.');
+  return r;
+}
+
+// ---------------- correos ----------------
+const waSpa = (texto) => `https://wa.me/${SPA.whatsapp}?text=${encodeURIComponent(texto)}`;
+const boton = (href, texto) => `<a href="${href}" style="display:inline-block;background:#25d366;color:#fff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:999px">${texto}</a>`;
+const primerNombre = (p) => esc(p.comprador.nombre.split(' ')[0]);
+
+const TEXTOS = {
+  es: {
+    archivo: 'Tarjeta-de-regalo',
+    pie: SPA.direccion,
+    asuntoInstrucciones: (p) => `Tu pedido ${p.id}: cómo pagar la tarjeta de regalo`,
+    asuntoRegalo: (p) => `${p.de} te regaló una experiencia en Hands and Paradise Spa`,
+    asuntoLista: (p) => `Tu tarjeta de regalo ${p.codigo} está lista`,
+    gracias: (p) => `¡Gracias, ${primerNombre(p)}!`,
+    recibimos: (p) => `Recibimos tu pedido de tarjeta de regalo para <b>${esc(p.para)}</b>. Para activarla, haz el pago por SINPE Móvil:`,
+    filas: ['Monto', 'SINPE Móvil', 'A nombre de', 'Descripción'],
+    descripcion: (p) => `Pedido ${p.id}`,
+    despues: (p) => `Después envíanos el comprobante por WhatsApp. Cuando confirmemos el pago te enviaremos la tarjeta en PDF con su código${p.destinatario.correo ? ` y también se la enviaremos a <b>${esc(p.destinatario.correo)}</b>` : ''}.`,
+    waComprobante: (p) => `Hola, ya hice el SINPE del pedido ${p.id} (tarjeta de regalo, ${colones(p.total)}). Les envío el comprobante.`,
+    btnComprobante: 'Enviar comprobante por WhatsApp',
+    tuPedido: (p) => `Tu pedido ${p.id}`,
+    comoUsar: (p) => `<b>Cómo usarla:</b> reserva tu cita por WhatsApp y menciona el código <b>${p.codigo}</b>. Válida hasta el <b>${fechaCorta(p.vence)[0]}</b>. Se usa una sola vez y no se cambia por dinero.`,
+    waReservar: (p) => `Hola, tengo una tarjeta de regalo (código ${p.codigo}) y quisiera reservar mi cita.`,
+    btnReservar: 'Reservar por WhatsApp',
+    tienesRegalo: (p) => `¡${esc(p.para)}, tienes un regalo!`,
+    teRegalo: (p) => `<b>${esc(p.de)}</b> te regaló una experiencia en Hands and Paradise Spa: <b>${esc(p.serviciosTexto)}</b>.`,
+    adjunta: 'Tu tarjeta de regalo va adjunta en PDF.',
+    confirmado: '¡Pago confirmado!',
+    lista: (p) => `Tu tarjeta de regalo para <b>${esc(p.para)}</b> está lista; va adjunta en PDF.${p.destinatario.correo ? ` También se la enviamos a <b>${esc(p.destinatario.correo)}</b>.` : ' Puedes reenviarla o imprimirla para entregarla.'}`,
+    resumen: (p) => `Código: <b>${p.codigo}</b> · Total pagado: ${colones(p.total)}`,
+  },
+  en: {
+    archivo: 'Gift-Card',
+    pie: 'La Sabana Oeste, Rohrmoser, San José, Costa Rica (1 block from Teletica)',
+    asuntoInstrucciones: (p) => `Your order ${p.id}: how to pay for your gift card`,
+    asuntoRegalo: (p) => `${p.de} sent you a gift at Hands and Paradise Spa`,
+    asuntoLista: (p) => `Your gift card ${p.codigo} is ready`,
+    gracias: (p) => `Thank you, ${primerNombre(p)}!`,
+    recibimos: (p) => `We received your gift card order for <b>${esc(p.para)}</b>. To activate it, please pay by SINPE Móvil:`,
+    filas: ['Amount', 'SINPE Móvil', 'Account holder', 'Description'],
+    descripcion: (p) => `Pedido ${p.id}`,
+    despues: (p) => `Then send us the receipt on WhatsApp. Once we confirm your payment, we’ll email you the gift card as a PDF with its code${p.destinatario.correo ? `, and we’ll also send it to <b>${esc(p.destinatario.correo)}</b>` : ''}.`,
+    waComprobante: (p) => `Hi, I made the SINPE payment for order ${p.id} (gift card, ${monto(p.total, 'en')}). Here is the receipt.`,
+    btnComprobante: 'Send receipt on WhatsApp',
+    tuPedido: (p) => `Your order ${p.id}`,
+    comoUsar: (p) => `<b>How to use it:</b> book your appointment on WhatsApp and mention the code <b>${p.codigo}</b>. Valid until <b>${fechaCorta(p.vence, 'en')[0]}</b>. It can be used once and cannot be exchanged for cash.`,
+    waReservar: (p) => `Hi, I have a gift card (code ${p.codigo}) and I’d like to book an appointment.`,
+    btnReservar: 'Book on WhatsApp',
+    tienesRegalo: (p) => `${esc(p.para)}, you have a gift!`,
+    teRegalo: (p) => `<b>${esc(p.de)}</b> gave you a spa experience at Hands and Paradise Spa: <b>${esc(p.serviciosTexto)}</b>.`,
+    adjunta: 'Your gift card is attached as a PDF.',
+    confirmado: 'Payment confirmed!',
+    lista: (p) => `Your gift card for <b>${esc(p.para)}</b> is ready and attached as a PDF.${p.destinatario.correo ? ` We also sent it to <b>${esc(p.destinatario.correo)}</b>.` : ' You can forward it or print it to give it in person.'}`,
+    resumen: (p) => `Code: <b>${p.codigo}</b> · Total paid: ${monto(p.total, 'en')}`,
+  },
+};
+
+const marco = (contenido, idioma = 'es') => `<!doctype html><html lang="${idioma}"><body style="margin:0;background:#f6f1e7;font-family:Arial,Helvetica,sans-serif;color:#2b2621">
+<div style="max-width:560px;margin:0 auto;padding:24px 16px">
+<div style="background:#0b0b0a;color:#dcb85f;text-align:center;padding:18px;border-radius:14px 14px 0 0;font:600 20px Georgia,serif;letter-spacing:.5px">Hands &amp; Paradise Spa</div>
+<div style="background:#fff;padding:24px;border-radius:0 0 14px 14px;line-height:1.55;font-size:15px">${contenido}</div>
+<p style="text-align:center;font-size:12px;color:#8a7f70;margin-top:14px">${esc(TEXTOS[idioma].pie)}<br>WhatsApp +506 6005-1314 · <a href="${SPA.web}${idioma === 'en' ? '/en/' : ''}" style="color:#9c6d22">handsandparadisespa.com</a></p>
+</div></body></html>`;
+
+const listaServicios = (p, campo = 'nombre', idioma = p.idioma) =>
+  p.servicios.map((s) => `<li>${s.cantidad > 1 ? s.cantidad + ' × ' : ''}${esc(s[campo] || s.nombre)} <span style="color:#8a7f70">(${monto(s.precio * s.cantidad, idioma)})</span></li>`).join('');
+
+function correoInstrucciones(p) {
+  const T = TEXTOS[p.idioma || 'es'];
+  const fila = (k, v, grande) => `<tr><td style="padding:10px 14px">${k}</td><td style="padding:10px 14px;font-weight:bold${grande ? ';font-size:18px' : ''}">${v}</td></tr>`;
+  return marco(`<h2 style="margin:0 0 8px;font:600 22px Georgia,serif">${T.gracias(p)}</h2>
+<p>${T.recibimos(p)}</p>
+<table style="width:100%;border-collapse:collapse;background:#fbf7ea;border-radius:10px;margin:12px 0">
+${fila(T.filas[0], monto(p.total, p.idioma), true)}${fila(T.filas[1], SINPE.numero, true)}${fila(T.filas[2], esc(SINPE.titular))}${fila(T.filas[3], T.descripcion(p))}
+</table>
+<p>${T.despues(p)}</p>
+<p style="text-align:center;margin:20px 0">${boton(waSpa(T.waComprobante(p)), T.btnComprobante)}</p>
+<p style="font-size:13px;color:#6b6258"><b>${T.tuPedido(p)}</b></p><ul style="font-size:13px;color:#6b6258;padding-left:18px;margin-top:0">${listaServicios(p)}</ul>`, p.idioma);
+}
+
+function correoAvisoSpa(p) {
+  return marco(`<h2 style="margin:0 0 8px;font:600 20px Georgia,serif">Nuevo pedido ${p.id}</h2>
+<p><b>${colones(p.total)}</b> por SINPE Móvil. Cuando llegue el pago, confírmalo en el panel de tarjetas de regalo para que se envíe la tarjeta.</p>
+<ul style="padding-left:18px">${listaServicios(p, 'nombreEs', 'es')}</ul>
+<p>Para: <b>${esc(p.para)}</b><br>De: <b>${esc(p.de)}</b><br>Diseño: ${esc(disenoPorId(p.diseno)?.nombre)}${p.idioma === 'en' ? ' (tarjeta en inglés)' : ''}</p>
+<p>Comprador: ${esc(p.comprador.nombre)} · ${esc(p.comprador.correo)} · WhatsApp ${esc(p.comprador.telefono)}${p.destinatario.correo ? `<br>Enviar la tarjeta a: ${esc(p.destinatario.correo)}` : ''}</p>`);
+}
+
+const comoUsar = (p, T) => `<p>${T.comoUsar(p)}</p>
+<p style="text-align:center;margin:20px 0">${boton(waSpa(T.waReservar(p)), T.btnReservar)}</p>`;
+
+function correoRegalo(p) {
+  const T = TEXTOS[p.idioma || 'es'];
+  return marco(`<h2 style="margin:0 0 8px;font:600 22px Georgia,serif">${T.tienesRegalo(p)}</h2>
+<p>${T.teRegalo(p)}</p>
+${p.mensaje ? `<blockquote style="margin:14px 0;padding:12px 16px;background:#fbf7ea;border-left:4px solid #cfa03f;font-style:italic">${esc(p.mensaje)}</blockquote>` : ''}
+<p>${T.adjunta}</p>${comoUsar(p, T)}`, p.idioma);
+}
+
+function correoComprador(p) {
+  const T = TEXTOS[p.idioma || 'es'];
+  return marco(`<h2 style="margin:0 0 8px;font:600 22px Georgia,serif">${T.confirmado}</h2>
+<p>${T.lista(p)}</p>
+<p>${T.resumen(p)}</p>${comoUsar(p, T)}`, p.idioma);
+}

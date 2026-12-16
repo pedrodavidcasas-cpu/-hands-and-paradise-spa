@@ -184,12 +184,74 @@
     .js .reveal { opacity: 1; transform: none; }
     .card-surface:hover { transform: none; }
   }
+
+
+  /* Tarjetas de regalo: listón del menú y sección de la portada */
+  html { scroll-padding-top: 104px; }
+  .hp-liston { position: relative; display: flex; align-items: center; justify-content: center; gap: 14px; background: linear-gradient(90deg,#7d551c,#cfa03f 20%,#f4e9c9 50%,#cfa03f 80%,#7d551c); color: #1a1208; font-weight: 600; font-size: 15px; padding: 10px 70px; text-align: center; }
+  .hp-liston b { text-decoration: underline; text-underline-offset: 3px; }
+  .hp-liston:hover b { text-decoration-thickness: 2px; }
+  .hp-liston img { flex-shrink: 0; }
+  .hp-liston .cj { position: absolute; top: 50%; margin-top: -17px; width: 34px; }
+  .hp-liston .cj.i { left: 14px; transform: rotate(-8deg); }
+  .hp-liston .cj.d { right: 14px; transform: rotate(8deg); }
+  .hp-liston .lz { width: 26px; }
+  #regalos { position: relative; padding: 58px 24px 40px; text-align: center; overflow: hidden; background: radial-gradient(70% 60% at 50% 65%,#4a0f19 0%,#1c080b 50%,#0b0b0a 85%); }
+  #regalos .cinta-h { position: absolute; left: 0; right: 0; top: 0; height: 12px; background: linear-gradient(180deg,#f4e9c9,#cfa03f 45%,#7d551c); box-shadow: 0 4px 14px rgba(0,0,0,.6); }
+  #regalos .lazo-c { position: absolute; top: -8px; left: 50%; width: 72px; transform: translateX(-50%); filter: drop-shadow(0 6px 10px rgba(0,0,0,.6)); }
+  #regalos .ojo { margin-bottom: .6rem; }
+  #regalos h2 { font-size: clamp(2rem, 4.2vw, 3.3rem); margin-bottom: .5rem; }
+  #regalos .sub { font-size: 17px; color: rgba(244,236,216,.8); max-width: 640px; margin: 0 auto 22px; line-height: 1.6; }
+  /* Tarjeta del centro un poco más grande (en temporada: la de Navidad) */
+  .regalo-abanico { position: relative; display: block; height: 260px; max-width: 760px; margin: 0 auto 22px; }
+  .regalo-abanico img { position: absolute; left: 50%; top: 40px; width: 330px; max-width: none; height: auto; border-radius: 10px; border: 2px solid rgba(233,210,144,.55); box-shadow: 0 25px 50px rgba(0,0,0,.8); transition: transform .5s ease; }
+  .regalo-abanico .i1 { transform: translateX(-108%) rotate(-12deg); }
+  .regalo-abanico .i2 { top: 8px; width: 380px; transform: translateX(-50%); z-index: 2; box-shadow: 0 30px 70px rgba(0,0,0,.9), 0 0 90px rgba(207,160,63,.45); }
+  .regalo-abanico .i3 { transform: translateX(8%) rotate(12deg); }
+  .regalo-abanico:hover .i1 { transform: translateX(-114%) rotate(-15deg); }
+  .regalo-abanico:hover .i3 { transform: translateX(14%) rotate(15deg); }
+  .regalo-abanico:hover .i2 { transform: translateX(-50%) scale(1.03); }
+  .regalo-chips { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-bottom: 20px; }
+  .regalo-chips span { border: 1px solid rgba(207,160,63,.45); border-radius: 999px; padding: 5px 13px; font-size: 13px; color: #e9d290; background: rgba(0,0,0,.25); }
+  .regalo-adorno { position: absolute; pointer-events: none; filter: drop-shadow(0 12px 14px rgba(0,0,0,.6)); }
+  .regalo-adorno.caja1 { left: 5%; bottom: 20px; width: 120px; transform: rotate(-8deg); }
+  .regalo-adorno.caja2 { right: 5%; bottom: 20px; width: 100px; transform: rotate(7deg); }
+  .regalo-adorno.caja3 { right: calc(5% + 86px); bottom: 16px; width: 70px; transform: rotate(-6deg); }
+  .regalo-adorno.l1 { left: 4%; top: 14%; width: 42px; transform: rotate(-20deg); }
+  .regalo-adorno.l2 { right: 4%; top: 12%; width: 42px; transform: rotate(18deg); }
+  .regalo-adorno.l3 { left: 6%; top: 48%; width: 30px; transform: rotate(14deg); }
+  .regalo-adorno.l4 { right: 6%; top: 46%; width: 30px; transform: rotate(-12deg); }
+  @media (max-width: 700px) {
+    html { scroll-padding-top: 96px; }
+    .hp-liston { font-size: 13px; padding: 9px 48px; }
+    .hp-liston .cj { width: 28px; margin-top: -14px; }
+    .hp-liston .lz, .hp-liston .larga { display: none; }
+    #regalos { padding: 46px 16px 70px; }
+    #regalos h2 { font-size: 2rem; }
+    #regalos .sub { font-size: 15px; margin-bottom: 14px; }
+    .regalo-abanico { height: 160px; margin-bottom: 16px; }
+    .regalo-abanico img { width: 180px; top: 30px; }
+    .regalo-abanico .i2 { width: 210px; top: 6px; }
+    .regalo-abanico .i1, .regalo-abanico:hover .i1 { transform: translateX(-92%) rotate(-12deg); }
+    .regalo-abanico .i3, .regalo-abanico:hover .i3 { transform: translateX(-8%) rotate(12deg); }
+    .regalo-abanico:hover .i2 { transform: translateX(-50%); }
+    .regalo-chips { margin-bottom: 16px; }
+    .regalo-chips span { font-size: 12px; padding: 4px 11px; }
+    .regalo-adorno.caja1 { width: 62px; left: 3%; bottom: 10px; }
+    .regalo-adorno.caja2 { width: 54px; right: 3%; bottom: 10px; }
+    .regalo-adorno.caja3, .regalo-adorno.l3, .regalo-adorno.l4 { display: none; }
+    .regalo-adorno.l1 { width: 26px; top: 34px; left: 5%; }
+    .regalo-adorno.l2 { width: 26px; top: 30px; right: 5%; }
+    #regalos .btn-primary { width: auto; padding: 12px 22px; font-size: 12px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .regalo-abanico img { transition: none; } }
 </style>
 </head>
 <body class="antialiased texture">
 
 <!-- NAV -->
 <header class="fixed top-0 inset-x-0 z-50 bg-ink-900/85 backdrop-blur border-b border-gold-400/15">
+  <a class="hp-liston focus-gold" href="/en/gift-cards/"><img class="cj i" src="/certificados/adornos/caja-roja.svg" alt="" width="34" height="34"><img class="lz" src="/certificados/adornos/lazo-rojo.svg" alt="" width="26" height="18"><span>New! <span class="larga">Give the gift of relaxation at Hands &amp; Paradise Spa — </span><b>Personalize your gift card</b></span><img class="lz" src="/certificados/adornos/lazo-rojo.svg" alt="" width="26" height="18"><img class="cj d" src="/certificados/adornos/caja-roja.svg" alt="" width="34" height="34"></a>
   <div class="max-w-7xl mx-auto px-5 sm:px-8 flex items-center justify-between h-18 py-2.5">
     <a href="#inicio" class="flex items-center gap-3 focus-gold rounded">
       <img src="/img/logo-de-hands-and-paradise-spa.webp" width="600" height="400" alt="Hands and Paradise Spa logo" class="h-11 w-11 object-contain rounded-full border-2 border-black p-0.5 bg-white">
@@ -200,6 +262,8 @@
       <a href="#inicio" class="nav-link hover:text-gold-300 focus-gold">Home</a>
       <a href="#servicios" class="nav-link hover:text-gold-300 focus-gold">Services</a>
       <a href="#insignia" class="nav-link hover:text-gold-300 focus-gold">Signature</a>
+      
+      <a href="#regalos" class="nav-link hover:text-gold-300 focus-gold">Gift Cards</a>
       <a href="#paquetes" class="nav-link hover:text-gold-300 focus-gold">Packages</a>
       <a href="#galeria" class="nav-link hover:text-gold-300 focus-gold">Gallery</a>
       <a href="#contacto" class="nav-link hover:text-gold-300 focus-gold">Contact</a>
@@ -224,6 +288,8 @@
     <a href="#inicio" class="py-3 border-b border-gold-400/10 focus-gold">Home</a>
     <a href="#servicios" class="py-3 border-b border-gold-400/10 focus-gold">Services</a>
     <a href="#insignia" class="py-3 border-b border-gold-400/10 focus-gold">Signature Treatment</a>
+    
+    <a href="#regalos" class="py-3 border-b border-gold-400/10 focus-gold">Gift Cards</a>
     <a href="#paquetes" class="py-3 border-b border-gold-400/10 focus-gold">Packages</a>
     <a href="#galeria" class="py-3 border-b border-gold-400/10 focus-gold">Gallery</a>
     <a href="#politicas" class="py-3 border-b border-gold-400/10 focus-gold">Policies</a>
@@ -525,6 +591,31 @@
       </article>
 
     </div>
+  </div>
+</section>
+
+<!-- TARJETAS DE REGALO -->
+<section id="regalos">
+  <div class="cinta-h" aria-hidden="true"></div>
+  <img class="lazo-c" src="/certificados/adornos/lazo-dorado.svg" alt="" width="120" height="84">
+  <img class="regalo-adorno l1" src="/certificados/adornos/lazo-rojo.svg" alt="" width="56" height="39">
+  <img class="regalo-adorno l2" src="/certificados/adornos/lazo-dorado.svg" alt="" width="56" height="39">
+  <img class="regalo-adorno l3" src="/certificados/adornos/lazo-dorado.svg" alt="" width="40" height="28">
+  <img class="regalo-adorno l4" src="/certificados/adornos/lazo-rojo.svg" alt="" width="40" height="28">
+  <img class="regalo-adorno caja1" src="/certificados/adornos/caja-roja.svg" alt="" width="170" height="170" loading="lazy">
+  <img class="regalo-adorno caja2" src="/certificados/adornos/caja-blanca.svg" alt="" width="140" height="140" loading="lazy">
+  <img class="regalo-adorno caja3" src="/certificados/adornos/caja-verde.svg" alt="" width="95" height="95" loading="lazy">
+  <div class="relative max-w-6xl mx-auto reveal">
+    <p class="ojo uppercase tracking-[0.3em] text-white text-xs font-semibold">Gift cards</p>
+    <h2 class="font-display font-bold gold-grad mb-4 leading-tight">Give an unforgettable moment</h2>
+    <p class="sub">Choose the design, the services and your message. It arrives by email, ready to give.</p>
+    <a href="/en/gift-cards/" class="regalo-abanico focus-gold" aria-label="See the gift cards">
+      <img class="i1" src="/certificados/disenos/cumpleanos-en-mini.webp" alt="Birthday gift card" width="480" height="270" loading="lazy" decoding="async">
+      <img class="i3" src="/certificados/disenos/ocasion-especial-en-mini.webp" alt="“A Special Occasion” gift card" width="480" height="270" loading="lazy" decoding="async">
+      <img class="i2" src="/certificados/disenos/muestra-navidad-en.webp" alt="Sample “Merry Christmas” gift card, already personalized" width="960" height="540" loading="lazy" decoding="async">
+    </a>
+    <div class="regalo-chips"><span>🎂 Birthday</span><span>🎄 Christmas</span><span>❤️ Valentine’s Day</span><span>💐 Mother’s Day</span><span>✨ and more</span></div>
+    <a href="/en/gift-cards/" class="btn-primary inline-flex items-center justify-center gap-2 font-semibold uppercase tracking-wider px-8 py-3.5 rounded-full text-sm shadow-lg shadow-black/40 focus-gold w-full sm:w-auto">🎁 Start personalizing your gift</a>
   </div>
 </section>
 
@@ -844,6 +935,8 @@
       <ul class="flex flex-wrap gap-x-5 gap-y-2 sm:block sm:space-y-2 text-sm text-gold-100/60">
         <li><a href="#servicios" class="hover:text-gold-300 focus-gold">Services</a></li>
         <li><a href="#insignia" class="hover:text-gold-300 focus-gold">Signature Treatment</a></li>
+        
+        <li><a href="#regalos" class="hover:text-gold-300 focus-gold">Gift Cards</a></li>
         <li><a href="#paquetes" class="hover:text-gold-300 focus-gold">Packages</a></li>
         <li><a href="#galeria" class="hover:text-gold-300 focus-gold">Gallery</a></li>
         <li><a href="#politicas" class="hover:text-gold-300 focus-gold">Policies</a></li>
