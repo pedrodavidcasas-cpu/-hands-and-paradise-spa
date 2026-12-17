@@ -100,6 +100,7 @@
 
 <style>
   :root { color-scheme: dark; }
+  @media (max-width: 639px) { #servicios article.colapsado { display: none; } }
   html { scroll-behavior: smooth; }
   body { font-family: 'Jost', sans-serif; background-color: #0b0b0a; color: #f4ecd8; }
   h1, h2, h3, .font-display { font-family: 'Playfair Display', serif; }
@@ -351,7 +352,7 @@
 
     <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-7">
 
-      <article id="insignia" class="reveal card-surface rounded-3xl overflow-hidden border-2 border-gold-300/40 shadow-2xl shadow-gold-900/30 sm:col-span-2 lg:col-span-3 grid md:grid-cols-2 scroll-mt-24" data-cat="masajes especiales">
+      <article data-destacado id="insignia" class="reveal card-surface rounded-3xl overflow-hidden border-2 border-gold-300/40 shadow-2xl shadow-gold-900/30 sm:col-span-2 lg:col-span-3 grid md:grid-cols-2 scroll-mt-24" data-cat="masajes especiales">
         <div class="relative">
           <img src="/img/masaje-cubano-con-ron-tratamiento-insignia-de-hands-and-para.webp" width="933" height="1400" decoding="async" alt="Cuban Rum Massage, the signature treatment at Hands and Paradise Spa" loading="lazy" class="w-full h-52 md:h-full object-cover md:min-h-[360px]">
           <span class="absolute top-4 left-4 bg-gold-400 text-ink-900 text-xs font-bold uppercase tracking-widest px-3 py-1.5 rounded-full shadow-lg">★ Our Signature Treatment</span>
@@ -370,7 +371,7 @@
         </div>
       </article>
 
-      <article class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="masajes">
+      <article data-destacado class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="masajes">
         <img src="/img/masaje-relajante-de-50-minutos.webp" alt="50-minute relaxing massage" loading="lazy" decoding="async" width="933" height="1400" class="w-24 sm:w-full sm:h-48 object-cover shrink-0">
         <div class="p-4 sm:p-6 flex flex-col flex-1 min-w-0">
           <h3 class="font-display text-base sm:text-lg text-gold-100 font-semibold leading-snug mb-1">Relaxing Massage</h3>
@@ -381,7 +382,7 @@
           </div>
         </div>
       </article>
-      <article class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="masajes">
+      <article data-destacado class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="masajes">
         <img src="/img/masaje-terapeutico-de-50-minutos.webp" alt="50-minute therapeutic massage" loading="lazy" decoding="async" width="933" height="1400" class="w-24 sm:w-full sm:h-48 object-cover shrink-0">
         <div class="p-4 sm:p-6 flex flex-col flex-1 min-w-0">
           <h3 class="font-display text-base sm:text-lg text-gold-100 font-semibold leading-snug mb-1">Therapeutic Massage</h3>
@@ -487,7 +488,7 @@
           </div>
         </div>
       </article>
-      <article class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="faciales">
+      <article data-destacado class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="faciales">
         <img src="/img/limpieza-facial-profunda.webp" alt="Deep cleansing facial" loading="lazy" decoding="async" width="933" height="1400" class="w-24 sm:w-full sm:h-48 object-cover shrink-0">
         <div class="p-4 sm:p-6 flex flex-col flex-1 min-w-0">
           <h3 class="font-display text-base sm:text-lg text-gold-100 font-semibold leading-snug mb-1">Deep Cleansing Facial</h3>
@@ -578,7 +579,7 @@
           </div>
         </div>
       </article>
-      <article class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="masajes parejas">
+      <article data-destacado class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="masajes parejas">
         <img src="/img/masaje-en-parejas-de-50-minutos.webp" alt="50-minute couples massage" loading="lazy" decoding="async" width="1200" height="675" class="w-24 sm:w-full sm:h-48 object-cover shrink-0">
         <div class="p-4 sm:p-6 flex flex-col flex-1 min-w-0">
           <h3 class="font-display text-base sm:text-lg text-gold-100 font-semibold leading-snug mb-1">Couples Massage</h3>
@@ -590,6 +591,9 @@
         </div>
       </article>
 
+    </div>
+    <div class="sm:hidden text-center mt-6">
+      <button type="button" id="verMasServicios" aria-expanded="false" class="hidden inline-flex whitespace-nowrap items-center gap-2 border border-gold-300/50 text-gold-100 rounded-full px-6 py-3 text-sm font-semibold uppercase tracking-wider focus-gold"><span data-texto>See more services</span> <span data-cuenta class="text-gold-300"></span></button>
     </div>
   </div>
 </section>
@@ -1210,6 +1214,41 @@
   const tarjetas = document.querySelectorAll('#servicios article[data-cat]');
   const filtroEstado = document.getElementById('filtroEstado');
 
+  // Celular: mostrar solo 5 servicios y un botón "Ver más" (en computadora se ven todos)
+  const LIMITE_CELULAR = 5;
+  const btnVerMas = document.getElementById('verMasServicios');
+  let filtroActual = 'todos';
+  function limitarServicios(cat) {
+    filtroActual = cat;
+    const visibles = [...tarjetas].filter(c => !c.classList.contains('hidden'));
+    const mostrar = cat === 'todos'
+      ? visibles.filter(c => c.hasAttribute('data-destacado'))
+      : visibles.slice(0, LIMITE_CELULAR);
+    let ocultas = 0;
+    visibles.forEach(c => {
+      const col = !mostrar.includes(c);
+      c.classList.toggle('colapsado', col);
+      if (col) ocultas++;
+    });
+    btnVerMas.classList.toggle('hidden', ocultas === 0);
+    btnVerMas.setAttribute('aria-expanded', 'false');
+    btnVerMas.querySelector('[data-texto]').textContent = 'See more services';
+    btnVerMas.querySelector('[data-cuenta]').textContent = '(+' + ocultas + ')';
+  }
+  btnVerMas.addEventListener('click', () => {
+    if (btnVerMas.getAttribute('aria-expanded') === 'true') {
+      limitarServicios(filtroActual);
+      document.getElementById('servicios').scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+    tarjetas.forEach(c => c.classList.remove('colapsado'));
+    btnVerMas.setAttribute('aria-expanded', 'true');
+    btnVerMas.querySelector('[data-texto]').textContent = 'Show fewer services';
+    btnVerMas.querySelector('[data-cuenta]').textContent = '';
+    registrarEvento('services_show_more', { filter: filtroActual });
+  });
+  limitarServicios('todos');
+
   filtros.forEach(btn => {
     btn.addEventListener('click', () => {
       const cat = btn.dataset.filter;
@@ -1220,6 +1259,7 @@
         card.classList.toggle('hidden', !mostrar);
         if (mostrar) visibles++;
       });
+      limitarServicios(cat);
       filtroEstado.textContent = 'Showing ' + visibles + ' treatments';
       registrarEvento('service_filter', { filter: cat });
     });
