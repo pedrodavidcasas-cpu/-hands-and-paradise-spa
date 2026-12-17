@@ -99,7 +99,13 @@
 
 <style>
   :root { color-scheme: dark; }
-  @media (max-width: 639px) { #servicios article.colapsado { display: none; } }
+  @media (max-width: 639px) {
+    #servicios article.colapsado { display: none; }
+    #servicios [data-grupo="masajes"] { order: 1; }
+    #servicios [data-grupo-btn="masajes"] { order: 2; }
+    #servicios [data-grupo="faciales"] { order: 3; }
+    #servicios [data-grupo-btn="faciales"] { order: 4; }
+  }
   html { scroll-behavior: smooth; }
   body { font-family: 'Jost', sans-serif; background-color: #0b0b0a; color: #f4ecd8; }
   h1, h2, h3, .font-display { font-family: 'Playfair Display', serif; }
@@ -351,7 +357,7 @@
 
     <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-7">
 
-      <article data-destacado id="insignia" class="reveal card-surface rounded-3xl overflow-hidden border-2 border-gold-300/40 shadow-2xl shadow-gold-900/30 sm:col-span-2 lg:col-span-3 grid md:grid-cols-2 scroll-mt-24" data-cat="masajes especiales">
+      <article id="insignia" class="reveal card-surface rounded-3xl overflow-hidden border-2 border-gold-300/40 shadow-2xl shadow-gold-900/30 sm:col-span-2 lg:col-span-3 grid md:grid-cols-2 scroll-mt-24" data-cat="masajes especiales">
         <div class="relative">
           <img src="/img/masaje-cubano-con-ron-tratamiento-insignia-de-hands-and-para.webp" width="933" height="1400" decoding="async" alt="Masaje Cubano con Ron, tratamiento insignia de Hands and Paradise Spa" loading="lazy" class="w-full h-52 md:h-full object-cover md:min-h-[360px]">
           <span class="absolute top-4 left-4 bg-gold-400 text-ink-900 text-xs font-bold uppercase tracking-widest px-3 py-1.5 rounded-full shadow-lg">★ Nuestro Tratamiento Estrella</span>
@@ -370,7 +376,7 @@
         </div>
       </article>
 
-      <article data-destacado class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="masajes">
+      <article data-grupo="masajes" class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="masajes">
         <img src="/img/masaje-relajante-de-50-minutos.webp" alt="Masaje Relajante de 50 minutos" loading="lazy" decoding="async" width="933" height="1400" class="w-24 sm:w-full sm:h-48 object-cover shrink-0">
         <div class="p-4 sm:p-6 flex flex-col flex-1 min-w-0">
           <h3 class="font-display text-base sm:text-lg text-gold-100 font-semibold leading-snug mb-1">Masaje Relajante</h3>
@@ -381,7 +387,7 @@
           </div>
         </div>
       </article>
-      <article data-destacado class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="masajes">
+      <article data-grupo="masajes" class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="masajes">
         <img src="/img/masaje-terapeutico-de-50-minutos.webp" alt="Masaje Terapéutico de 50 minutos" loading="lazy" decoding="async" width="933" height="1400" class="w-24 sm:w-full sm:h-48 object-cover shrink-0">
         <div class="p-4 sm:p-6 flex flex-col flex-1 min-w-0">
           <h3 class="font-display text-base sm:text-lg text-gold-100 font-semibold leading-snug mb-1">Masaje Terapéutico</h3>
@@ -392,7 +398,7 @@
           </div>
         </div>
       </article>
-      <article class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="masajes">
+      <article data-grupo="masajes" class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="masajes">
         <img src="/img/masaje-deportivo-de-descargas-de-50-minutos.webp" alt="Masaje Deportivo de Descargas de 50 minutos" loading="lazy" decoding="async" width="1200" height="800" class="w-24 sm:w-full sm:h-48 object-cover shrink-0">
         <div class="p-4 sm:p-6 flex flex-col flex-1 min-w-0">
           <h3 class="font-display text-base sm:text-lg text-gold-100 font-semibold leading-snug mb-1">Masaje Deportivo de Descargas</h3>
@@ -403,7 +409,7 @@
           </div>
         </div>
       </article>
-      <article class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="masajes">
+      <article data-grupo="masajes" class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="masajes">
         <img src="/img/masaje-descontracturante-de-50-minutos.webp" alt="Masaje Descontracturante de 50 minutos" loading="lazy" decoding="async" width="1200" height="800" class="w-24 sm:w-full sm:h-48 object-cover shrink-0">
         <div class="p-4 sm:p-6 flex flex-col flex-1 min-w-0">
           <h3 class="font-display text-base sm:text-lg text-gold-100 font-semibold leading-snug mb-1">Masaje Descontracturante</h3>
@@ -414,7 +420,7 @@
           </div>
         </div>
       </article>
-      <article class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="masajes especiales">
+      <article data-grupo="masajes" class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="masajes especiales">
         <img src="/img/masaje-con-piedras-calientes-de-50-minutos.webp" alt="Masaje con Piedras Calientes de 50 minutos" loading="lazy" decoding="async" width="1200" height="800" class="w-24 sm:w-full sm:h-48 object-cover shrink-0">
         <div class="p-4 sm:p-6 flex flex-col flex-1 min-w-0">
           <h3 class="font-display text-base sm:text-lg text-gold-100 font-semibold leading-snug mb-1">Masaje con Piedras Calientes</h3>
@@ -425,7 +431,7 @@
           </div>
         </div>
       </article>
-      <article class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="masajes corporales">
+      <article data-grupo="masajes" class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="masajes corporales">
         <img src="/img/masaje-con-ventosas-de-50-minutos.webp" alt="Masaje con Ventosas de 50 minutos" loading="lazy" decoding="async" width="1200" height="800" class="w-24 sm:w-full sm:h-48 object-cover shrink-0">
         <div class="p-4 sm:p-6 flex flex-col flex-1 min-w-0">
           <h3 class="font-display text-base sm:text-lg text-gold-100 font-semibold leading-snug mb-1">Masaje con Ventosas</h3>
@@ -436,7 +442,7 @@
           </div>
         </div>
       </article>
-      <article class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="masajes corporales">
+      <article data-grupo="masajes" class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="masajes corporales">
         <img src="/img/masaje-de-drenaje-linfatico-de-80-minutos.webp" alt="Masaje de Drenaje Linfático de 80 minutos" loading="lazy" decoding="async" width="1200" height="800" class="w-24 sm:w-full sm:h-48 object-cover shrink-0">
         <div class="p-4 sm:p-6 flex flex-col flex-1 min-w-0">
           <h3 class="font-display text-base sm:text-lg text-gold-100 font-semibold leading-snug mb-1">Drenaje Linfático</h3>
@@ -447,7 +453,7 @@
           </div>
         </div>
       </article>
-      <article class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="masajes">
+      <article data-grupo="masajes" class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="masajes">
         <img src="/img/masaje-localizado-de-25-minutos.webp" alt="Masaje Localizado de 25 minutos" loading="lazy" decoding="async" width="1200" height="800" class="w-24 sm:w-full sm:h-48 object-cover shrink-0">
         <div class="p-4 sm:p-6 flex flex-col flex-1 min-w-0">
           <h3 class="font-display text-base sm:text-lg text-gold-100 font-semibold leading-snug mb-1">Masaje Localizado</h3>
@@ -457,7 +463,7 @@
           </div>
         </div>
       </article>
-      <article class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="masajes">
+      <article data-grupo="masajes" class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="masajes">
         <img src="/img/masaje-shiatsu-de-50-minutos.webp" alt="Masaje Shiatsu de 50 minutos" loading="lazy" decoding="async" width="1200" height="800" class="w-24 sm:w-full sm:h-48 object-cover shrink-0">
         <div class="p-4 sm:p-6 flex flex-col flex-1 min-w-0">
           <h3 class="font-display text-base sm:text-lg text-gold-100 font-semibold leading-snug mb-1">Shiatsu</h3>
@@ -467,7 +473,7 @@
           </div>
         </div>
       </article>
-      <article class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="masajes">
+      <article data-grupo="masajes" class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="masajes">
         <img src="/img/acupresion-de-25-minutos.webp" alt="Acupresión de 25 minutos" loading="lazy" decoding="async" width="640" height="479" class="w-24 sm:w-full sm:h-48 object-cover shrink-0">
         <div class="p-4 sm:p-6 flex flex-col flex-1 min-w-0">
           <h3 class="font-display text-base sm:text-lg text-gold-100 font-semibold leading-snug mb-1">Acupresión</h3>
@@ -477,7 +483,7 @@
           </div>
         </div>
       </article>
-      <article class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="masajes">
+      <article data-grupo="masajes" class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="masajes">
         <img src="/img/reflexologia-podal-de-25-minutos.webp" alt="Reflexología Podal de 25 minutos" loading="lazy" decoding="async" width="1200" height="900" class="w-24 sm:w-full sm:h-48 object-cover shrink-0">
         <div class="p-4 sm:p-6 flex flex-col flex-1 min-w-0">
           <h3 class="font-display text-base sm:text-lg text-gold-100 font-semibold leading-snug mb-1">Reflexología Podal</h3>
@@ -487,7 +493,7 @@
           </div>
         </div>
       </article>
-      <article data-destacado class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="faciales">
+      <article data-grupo="faciales" class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="faciales">
         <img src="/img/limpieza-facial-profunda.webp" alt="Limpieza Facial Profunda" loading="lazy" decoding="async" width="933" height="1400" class="w-24 sm:w-full sm:h-48 object-cover shrink-0">
         <div class="p-4 sm:p-6 flex flex-col flex-1 min-w-0">
           <h3 class="font-display text-base sm:text-lg text-gold-100 font-semibold leading-snug mb-1">Limpieza Profunda</h3>
@@ -497,7 +503,7 @@
           </div>
         </div>
       </article>
-      <article class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="faciales">
+      <article data-grupo="faciales" class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="faciales">
         <img src="/img/facial-control-de-acne.webp" alt="Facial Control de Acné" loading="lazy" decoding="async" width="1200" height="875" class="w-24 sm:w-full sm:h-48 object-cover shrink-0">
         <div class="p-4 sm:p-6 flex flex-col flex-1 min-w-0">
           <h3 class="font-display text-base sm:text-lg text-gold-100 font-semibold leading-snug mb-1">Facial Control Acné</h3>
@@ -507,7 +513,7 @@
           </div>
         </div>
       </article>
-      <article class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="faciales">
+      <article data-grupo="faciales" class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="faciales">
         <img src="/img/facial-rejuvenecedor-bioage-con-microagujas.webp" alt="Facial Rejuvenecedor Bioage con microagujas" loading="lazy" decoding="async" width="1050" height="1400" class="w-24 sm:w-full sm:h-48 object-cover shrink-0">
         <div class="p-4 sm:p-6 flex flex-col flex-1 min-w-0">
           <h3 class="font-display text-base sm:text-lg text-gold-100 font-semibold leading-snug mb-1">Facial Rejuvenecedor Bioage</h3>
@@ -517,7 +523,7 @@
           </div>
         </div>
       </article>
-      <article class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="faciales">
+      <article data-grupo="faciales" class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="faciales">
         <img src="/img/facial-de-hidratacion-profunda-hilos-de-seda.webp" alt="Facial de Hidratación Profunda Hilos de Seda" loading="lazy" decoding="async" width="933" height="1400" class="w-24 sm:w-full sm:h-48 object-cover shrink-0">
         <div class="p-4 sm:p-6 flex flex-col flex-1 min-w-0">
           <h3 class="font-display text-base sm:text-lg text-gold-100 font-semibold leading-snug mb-1">Hidratación Profunda "Hilos de Seda"</h3>
@@ -527,7 +533,7 @@
           </div>
         </div>
       </article>
-      <article class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="faciales">
+      <article data-grupo="faciales" class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="faciales">
         <img src="/img/tratamiento-despigmentante-avanzado.webp" alt="Tratamiento Despigmentante Avanzado" loading="lazy" decoding="async" width="788" height="1400" class="w-24 sm:w-full sm:h-48 object-cover shrink-0">
         <div class="p-4 sm:p-6 flex flex-col flex-1 min-w-0">
           <h3 class="font-display text-base sm:text-lg text-gold-100 font-semibold leading-snug mb-1">Despigmentante Avanzado</h3>
@@ -537,7 +543,7 @@
           </div>
         </div>
       </article>
-      <article class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="faciales">
+      <article data-grupo="faciales" class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="faciales">
         <img src="/img/peeling-de-alta-gama-regenerador-t35p.webp" alt="Peeling de Alta Gama Regenerador T35P" loading="lazy" decoding="async" width="447" height="447" class="w-24 sm:w-full sm:h-48 object-cover shrink-0">
         <div class="p-4 sm:p-6 flex flex-col flex-1 min-w-0">
           <h3 class="font-display text-base sm:text-lg text-gold-100 font-semibold leading-snug mb-1">Peeling Alta Gama Regenerador (T35P)</h3>
@@ -547,7 +553,7 @@
           </div>
         </div>
       </article>
-      <article class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="faciales">
+      <article data-grupo="faciales" class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="faciales">
         <img src="/img/peeling-antioxidante-e-iluminador.webp" alt="Peeling Antioxidante e Iluminador" loading="lazy" decoding="async" width="933" height="1400" class="w-24 sm:w-full sm:h-48 object-cover shrink-0">
         <div class="p-4 sm:p-6 flex flex-col flex-1 min-w-0">
           <h3 class="font-display text-base sm:text-lg text-gold-100 font-semibold leading-snug mb-1">Peeling Antioxidante e Iluminador</h3>
@@ -557,7 +563,7 @@
           </div>
         </div>
       </article>
-      <article class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="faciales">
+      <article data-grupo="faciales" class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="faciales">
         <img src="/img/lifting-facial-sin-cirugia-remodelante-y-tensor.webp" alt="Lifting Facial Sin Cirugía Remodelante y Tensor" loading="lazy" decoding="async" width="1200" height="600" class="w-24 sm:w-full sm:h-48 object-cover shrink-0">
         <div class="p-4 sm:p-6 flex flex-col flex-1 min-w-0">
           <h3 class="font-display text-base sm:text-lg text-gold-100 font-semibold leading-snug mb-1">Lifting Facial Sin Cirugía</h3>
@@ -567,7 +573,7 @@
           </div>
         </div>
       </article>
-      <article class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="masajes especiales">
+      <article data-grupo="masajes" class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="masajes especiales">
         <img src="/img/masaje-a-4-manos-de-50-minutos.webp" alt="Masaje a 4 manos de 50 minutos" loading="lazy" decoding="async" width="1200" height="800" class="w-24 sm:w-full sm:h-48 object-cover shrink-0">
         <div class="p-4 sm:p-6 flex flex-col flex-1 min-w-0">
           <h3 class="font-display text-base sm:text-lg text-gold-100 font-semibold leading-snug mb-1">Masaje a 4 manos</h3>
@@ -578,7 +584,7 @@
           </div>
         </div>
       </article>
-      <article data-destacado class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="masajes parejas">
+      <article data-grupo="masajes" class="reveal card-surface rounded-2xl overflow-hidden transition-all duration-500 flex sm:flex-col" data-cat="masajes parejas">
         <img src="/img/masaje-en-parejas-de-50-minutos.webp" alt="Masaje en parejas de 50 minutos" loading="lazy" decoding="async" width="1200" height="675" class="w-24 sm:w-full sm:h-48 object-cover shrink-0">
         <div class="p-4 sm:p-6 flex flex-col flex-1 min-w-0">
           <h3 class="font-display text-base sm:text-lg text-gold-100 font-semibold leading-snug mb-1">Masaje en parejas</h3>
@@ -589,10 +595,9 @@
           </div>
         </div>
       </article>
+      <div class="sm:hidden text-center" data-grupo-btn="masajes"><button type="button" class="ver-mas-btn hidden inline-flex items-center gap-2 whitespace-nowrap border border-gold-300/50 text-gold-100 rounded-full px-6 py-3 text-sm font-semibold uppercase tracking-wider focus-gold" data-grupo="masajes" aria-expanded="false"><span data-texto>Ver más masajes</span> <span data-cuenta class="text-gold-300"></span></button></div>
+      <div class="sm:hidden text-center" data-grupo-btn="faciales"><button type="button" class="ver-mas-btn hidden inline-flex items-center gap-2 whitespace-nowrap border border-gold-300/50 text-gold-100 rounded-full px-6 py-3 text-sm font-semibold uppercase tracking-wider focus-gold" data-grupo="faciales" aria-expanded="false"><span data-texto>Ver más faciales</span> <span data-cuenta class="text-gold-300"></span></button></div>
 
-    </div>
-    <div class="sm:hidden text-center mt-6">
-      <button type="button" id="verMasServicios" aria-expanded="false" class="hidden inline-flex whitespace-nowrap items-center gap-2 border border-gold-300/50 text-gold-100 rounded-full px-6 py-3 text-sm font-semibold uppercase tracking-wider focus-gold"><span data-texto>Ver más servicios</span> <span data-cuenta class="text-gold-300"></span></button>
     </div>
   </div>
 </section>
@@ -1212,40 +1217,36 @@
   const tarjetas = document.querySelectorAll('#servicios article[data-cat]');
   const filtroEstado = document.getElementById('filtroEstado');
 
-  // Celular: mostrar solo 5 servicios y un botón "Ver más" (en computadora se ven todos)
-  const LIMITE_CELULAR = 5;
-  const btnVerMas = document.getElementById('verMasServicios');
-  let filtroActual = 'todos';
-  function limitarServicios(cat) {
-    filtroActual = cat;
-    const visibles = [...tarjetas].filter(c => !c.classList.contains('hidden'));
-    const mostrar = cat === 'todos'
-      ? visibles.filter(c => c.hasAttribute('data-destacado'))
-      : visibles.slice(0, LIMITE_CELULAR);
+  // Celular: 5 masajes y 4 faciales, cada grupo con su botón "Ver más" (en computadora se ven todos)
+  const LIMITES = { masajes: 5, faciales: 4 };
+  const TEXTOS = { masajes: ['Ver más masajes', 'Ver menos masajes'], faciales: ['Ver más faciales', 'Ver menos faciales'] };
+  const botonesVerMas = document.querySelectorAll('#servicios .ver-mas-btn');
+  function limitarGrupo(btn, abierto) {
+    const g = btn.dataset.grupo;
+    const visibles = [...tarjetas].filter(c => c.dataset.grupo === g && !c.classList.contains('hidden'));
     let ocultas = 0;
-    visibles.forEach(c => {
-      const col = !mostrar.includes(c);
+    visibles.forEach((c, i) => {
+      const col = !abierto && i >= LIMITES[g];
       c.classList.toggle('colapsado', col);
       if (col) ocultas++;
     });
-    btnVerMas.classList.toggle('hidden', ocultas === 0);
-    btnVerMas.setAttribute('aria-expanded', 'false');
-    btnVerMas.querySelector('[data-texto]').textContent = 'Ver más servicios';
-    btnVerMas.querySelector('[data-cuenta]').textContent = '(+' + ocultas + ')';
+    const extra = visibles.length - LIMITES[g];
+    btn.classList.toggle('hidden', extra <= 0);
+    btn.setAttribute('aria-expanded', abierto ? 'true' : 'false');
+    btn.querySelector('[data-texto]').textContent = TEXTOS[g][abierto ? 1 : 0];
+    btn.querySelector('[data-cuenta]').textContent = abierto ? '' : '(+' + ocultas + ')';
   }
-  btnVerMas.addEventListener('click', () => {
-    if (btnVerMas.getAttribute('aria-expanded') === 'true') {
-      limitarServicios(filtroActual);
-      document.getElementById('servicios').scrollIntoView({ behavior: 'smooth' });
-      return;
+  function limitarServicios() { botonesVerMas.forEach(b => limitarGrupo(b, false)); }
+  botonesVerMas.forEach(btn => btn.addEventListener('click', () => {
+    const abrir = btn.getAttribute('aria-expanded') !== 'true';
+    limitarGrupo(btn, abrir);
+    if (abrir) registrarEvento('services_show_more', { group: btn.dataset.grupo });
+    else {
+      const primera = [...tarjetas].find(c => c.dataset.grupo === btn.dataset.grupo && !c.classList.contains('hidden'));
+      if (primera) primera.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
-    tarjetas.forEach(c => c.classList.remove('colapsado'));
-    btnVerMas.setAttribute('aria-expanded', 'true');
-    btnVerMas.querySelector('[data-texto]').textContent = 'Ver menos servicios';
-    btnVerMas.querySelector('[data-cuenta]').textContent = '';
-    registrarEvento('services_show_more', { filter: filtroActual });
-  });
-  limitarServicios('todos');
+  }));
+  limitarServicios();
 
   filtros.forEach(btn => {
     btn.addEventListener('click', () => {
@@ -1257,7 +1258,7 @@
         card.classList.toggle('hidden', !mostrar);
         if (mostrar) visibles++;
       });
-      limitarServicios(cat);
+      limitarServicios();
       filtroEstado.textContent = 'Mostrando ' + visibles + ' tratamientos';
       registrarEvento('service_filter', { filter: cat });
     });
