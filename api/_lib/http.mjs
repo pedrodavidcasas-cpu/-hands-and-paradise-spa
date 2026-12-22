@@ -1,12 +1,15 @@
 // Utilidades para las funciones (formato Web estándar: Request → Response).
 import { timingSafeEqual } from 'node:crypto';
-import { fallosClave, registrarFalloClave, borrarFallosClave, contar } from './almacen.mjs';
+import { fallosClave, registrarFalloClave, borrarFallosClave, contar, ErrorAlmacen } from './almacen.mjs';
 
 export const json = (datos, estado = 200, extra = {}) =>
   new Response(JSON.stringify(datos), {
     status: estado,
     headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...extra },
   });
+
+// Base de datos bloqueada (p. ej. un Preview sin base de pruebas) → 503 con el motivo; si es otro error, null.
+export const respuestaAlmacen = (e) => (e instanceof ErrorAlmacen ? json({ error: e.message }, 503) : null);
 
 export async function leerJson(req, max = 20000) {
   const t = await req.text();

@@ -2,7 +2,7 @@
 // Cuerpo: los mismos datos del pedido SINPE + claveIdempotencia. Los precios se calculan en el servidor.
 import { iniciarPagoTarjeta } from '../_lib/pagos-tarjetas.mjs';
 import { ErrorPedido } from '../_lib/pedidos.mjs';
-import { json, leerJson, limitar } from '../_lib/http.mjs';
+import { json, leerJson, limitar, respuestaAlmacen } from '../_lib/http.mjs';
 import { log } from '../_lib/pagos/registro.mjs';
 
 export async function POST(req) {
@@ -14,6 +14,8 @@ export async function POST(req) {
     return json(await iniciarPagoTarjeta(entrada, req));
   } catch (e) {
     if (e instanceof ErrorPedido) return json({ error: e.message }, 400);
+    const bloqueada = respuestaAlmacen(e);
+    if (bloqueada) return bloqueada;
     log('pago_tarjeta_error', { error: e.message });
     return json({ error: entrada.idioma === 'en' ? 'We couldn’t start the card payment. Please try again or message us on WhatsApp.' : 'No pudimos iniciar el pago con tarjeta. Inténtalo de nuevo o escríbenos por WhatsApp.' }, 500);
   }

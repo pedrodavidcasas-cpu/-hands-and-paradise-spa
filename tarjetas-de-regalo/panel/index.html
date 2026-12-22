@@ -153,7 +153,7 @@ let onvo = {};
 const ocupados = new Map(); // id de pedido → acción en curso (los botones de ese pedido quedan desactivados)
 const resultados = {};      // id de pedido → último resultado mostrado dentro de la tarjeta del pedido
 const fijados = new Set();  // pedidos que siguen visibles tras una acción aunque cambien de pestaña
-const TEXTO_OCUPADO = { conciliar: 'Verificando con ONVO…', confirmar: 'Confirmando…', cancelar: 'Cancelando…', reenviar: 'Reenviando…', pdf: 'Abriendo…' };
+const TEXTO_OCUPADO = { conciliar: 'Verificando con ONVO…', confirmar: 'Confirmando…', cancelar: 'Cancelando…', reenviar: 'Reenviando…', autorizar_canje: 'Autorizando…', pdf: 'Abriendo…' };
 
 const ESPERA_MAX = 45000; // si el servidor no contesta en 45 s, se avisa en vez de quedarse esperando
 async function api(metodo, cuerpo) {
@@ -276,7 +276,11 @@ function estados(p) {
   if (p.codigo) lt.push(`Código <b style="display:inline;font-size:inherit">${esc(p.codigo)}</b> · vence ${dia(p.vence)}`);
   if (p.canjeadoEn) lt.push('Usada el ' + fecha(p.canjeadoEn));
   if (p.modo === 'test' && p.codigo) lt.push('Compra de prueba: no válida en el spa');
-  if (p.estado === 'pagado' && ['morado', 'azul', 'amarillo'].includes(ip.tono)) lt.push('⚠️ Revisa el estado del pago antes de aceptarla');
+  const v = p.validez || {};
+  if (v.motivo && ['suspendida', 'bloqueada'].includes(v.nivel)) lt.push('No se puede canjear: ' + esc(v.motivo));
+  else if (v.motivo && v.nivel === 'usada') lt.push('⚠️ Ya se usó y ' + esc(v.motivo));
+  else if (p.estado === 'pagado' && ['morado', 'azul', 'amarillo'].includes(ip.tono)) lt.push('⚠️ Revisa el estado del pago antes de aceptarla');
+  if (p.revisionCanje && v.nivel === 'activa' && p.revisionCanje.huella === v.huella) lt.push('Canje autorizado por el spa: ' + fecha(p.revisionCanje.en));
   return `<div class="estados">
     <div class="ind t-${ip.tono}" data-ind="pago" data-tono="${ip.tono}">${icono(ip.tono)}<div><span class="et">Pago</span><b>${esc(ip.titulo)}</b>${lineas.map((l) => `<small>${l}</small>`).join('')}</div></div>
     <div class="ind t-${it.tono}" data-ind="tarjeta" data-tono="${it.tono}">${icono(it.tono === 'verde' ? 'gris' : it.tono)}<div><span class="et">Tarjeta de regalo</span><b>${esc(it.texto)}</b>${lt.map((l) => `<small>${l}</small>`).join('')}</div></div>
@@ -290,8 +294,9 @@ function acciones(p) {
   const prim = [
     boton(p, 'confirmar', 'b-verde', 'Confirmar pago y enviar tarjeta', p.estado === 'pendiente' && p.metodo !== 'tarjeta'),
     boton(p, 'conciliar', 'b-naranja', 'Verificar pago con ONVO', consultar && !ip.confirmado && p.estado !== 'cancelado'),
+    boton(p, 'autorizar_canje', 'b-naranja', 'Revisado: permitir el canje', !!(p.validez && p.validez.revisable)),
     boton(p, 'pdf', 'b-gris', 'Ver PDF', !!p.codigo),
-    boton(p, 'reenviar', 'b-gris', 'Reenviar correo', p.estado === 'pagado'),
+    boton(p, 'reenviar', 'b-gris', 'Reenviar correo', p.estado === 'pagado' && !['suspendida', 'bloqueada'].includes((p.validez || {}).nivel)),
   ].join('');
   const sec = [
     boton(p, 'conciliar', 'b-sec', 'Volver a consultar ONVO', consultar && (ip.confirmado || p.estado === 'cancelado')),
@@ -314,6 +319,9 @@ function mensajeConciliar(d) {
   const correo = { enviado: 'y enviada por correo', omitido_prueba: '(correo NO enviado: falta ONVO_CORREO_PRUEBAS en este entorno)', pendiente: 'pero el correo sigue pendiente; se reintentará solo', fallido: 'pero el correo FALLÓ: usa «Reenviar correo»', revisar: 'pero el correo quedó INCIERTO: revisa antes de reenviar' }[c.estado] || '';
   const correoOk = !c.estado || c.estado === 'enviado' || c.estado === 'omitido_prueba';
   if (d.resultado === 'emitida') return { tipo: correoOk ? 'ok' : 'info', texto: `ONVO confirmó el pago de ${colones(p.total)}. Tarjeta ${p.codigo} creada ${correo}.` };
+  if (d.resultado === 'ya_pagado' && ['reembolsado', 'reembolso_parcial', 'en_disputa'].includes(p.estadoPago)) {
+    return { tipo: 'info', texto: `Consulta a ONVO: ${NOMBRE_PAGO[p.estadoPago].toLowerCase()}. Tarjeta ${p.codigo}: ${p.indicadorTarjeta.texto.toLowerCase()}. No se creó otro código ni se envió otro correo.` };
+  }
   if (d.resultado === 'ya_pagado') {
     const extra = d.correoReintentado ? ` Se reintentó el correo pendiente: ${NOMBRE_CORREO[c.estado] || c.estado}.` : ' No se creó otro código ni se envió otro correo.';
     const alerta = p.alertas && p.alertas.length ? ' Hay alertas en este pedido: revísalas.' : '';
@@ -332,6 +340,7 @@ function mensajeAccion(a, d) {
   const p = d.pedido, c = p.correoTarjeta || {};
   if (a === 'conciliar') return mensajeConciliar(d);
   if (a === 'confirmar') return c.estado === 'enviado' ? { tipo: 'ok', texto: `Listo: tarjeta ${p.codigo} creada y enviada.` } : { tipo: 'info', texto: `Tarjeta ${p.codigo} creada, pero el correo no salió (${NOMBRE_CORREO[c.estado] || c.estado}). Usa «Reenviar correo».` };
+  if (a === 'autorizar_canje') return { tipo: 'ok', texto: `Revisión guardada: la tarjeta ${p.codigo} se puede usar. Si entra otro reembolso o disputa, se suspenderá de nuevo.` };
   if (a === 'cancelar') return { tipo: 'ok', texto: `Pedido ${p.id} cancelado.` };
   if (a === 'reenviar') {
     if (d.error) return { tipo: 'mal', texto: 'No se pudo reenviar el correo: ' + d.error };
@@ -373,6 +382,7 @@ $('lista').addEventListener('click', async (e) => {
     confirmar: `¿Ya llegó el SINPE de ${colones(p.total)} con la descripción "Pedido ${id}"?\n\nAl confirmar se crea el código y se envía la tarjeta por correo.`,
     cancelar: `¿Cancelar el pedido ${id}? (solo si no se pagó)`,
     reenviar: `¿Reenviar la tarjeta ${p.codigo} por correo? (mismo código, no se crea otra tarjeta)`,
+    autorizar_canje: `¿Permitir que se use la tarjeta ${p.codigo}?\n\nMotivo de la suspensión: ${(p.validez || {}).motivo}.\nQuedará activa por los servicios completos.`,
   };
   if (preguntas[a] && !confirm(preguntas[a])) return;
   ocupados.set(id, a);
@@ -380,7 +390,7 @@ $('lista').addEventListener('click', async (e) => {
   pintar(); // todos los botones de este pedido quedan desactivados y el pulsado muestra la carga
   try {
     if (a === 'pdf') { await abrirPdf(id); return; }
-    const d = await api('POST', { accion: a, id });
+    const d = await api('POST', { accion: a, id, ...(a === 'autorizar_canje' ? { huella: p.validez.huella } : {}) });
     // Se actualiza el pedido en pantalla con la respuesta, sin esperar a recargar toda la lista.
     const i = pedidos.findIndex((x) => x.id === id);
     if (i >= 0 && d.pedido) pedidos[i] = d.pedido;
@@ -419,7 +429,9 @@ document.querySelectorAll('[data-f]').forEach((b) => b.addEventListener('click',
 }));
 
 function mostrarCodigo(p) {
-  const est = { pendiente: 'pago sin confirmar', pagado: '✅ ACTIVA, se puede usar', canjeado: `⛔ YA SE USÓ (${fecha(p.canjeadoEn)})`, cancelado: '⛔ cancelada' }[p.estado];
+  const v = p.validez || {};
+  const retenida = { suspendida: '⛔ SUSPENDIDA, no se puede usar', bloqueada: '⛔ BLOQUEADA, no se puede usar' }[v.nivel];
+  const est = retenida ? `${retenida}: ${esc(v.motivo)}` : { pendiente: 'pago sin confirmar', pagado: '✅ ACTIVA, se puede usar', canjeado: `⛔ YA SE USÓ (${fecha(p.canjeadoEn)})`, cancelado: '⛔ cancelada' }[p.estado];
   const vencida = p.vence && p.vence < new Date(Date.now() - 6 * 3600e3).toISOString().slice(0, 10);
   $('resultado-codigo').innerHTML = `<b>${p.codigo}</b>: ${p.modo === 'test' ? '⚠️ COMPRA DE PRUEBA, no es válida en el spa' : est}${vencida && p.estado === 'pagado' ? ' · ⚠️ VENCIDA' : ''}<br>
     ${p.servicios.map((s) => esc(s.nombreEs || s.nombre)).join(' · ')}<br>Para <b>${esc(p.para)}</b> · De <b>${esc(p.de)}</b> · Vence ${dia(p.vence)}`;

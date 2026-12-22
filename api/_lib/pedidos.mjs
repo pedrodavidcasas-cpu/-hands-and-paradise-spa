@@ -10,6 +10,7 @@ import { maquetarMensaje, maquetar, textoServicios } from '../../certificados/js
 import { generarPdf, medidor } from './pdf.mjs';
 import * as db from './almacen.mjs';
 import { enviarCorreo, esc } from './correo.mjs';
+import { validez } from './pagos/validez.mjs';
 
 const LETRAS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // sin 0/O, 1/I/L
 const aleatorio = (n) => Array.from({ length: n }, () => LETRAS[randomInt(LETRAS.length)]).join('');
@@ -258,12 +259,37 @@ export async function canjear(codigo) {
   if (!p) throw new ErrorPedido('Ese código no existe.');
   if (p.codigo !== String(codigo || '').trim().toUpperCase()) throw new ErrorPedido('Ese código no existe.');
   if (p.modo === 'test') throw new ErrorPedido('Este código es de una compra de PRUEBA: no es válido.');
+  // La comprobación va DENTRO del cambio atómico: si un reembolso o una disputa entra en el mismo
+  // instante, el pedido se vuelve a leer y se comprueba otra vez antes de marcarlo como usado.
+  const r = await db.modificar(id, (x) => {
+    comprobarCanje(x);
+    return { ...x, estado: 'canjeado', canjeadoEn: new Date().toISOString() };
+  });
+  if (!r) throw new ErrorPedido('Ese código no existe.');
+  return r;
+}
+
+function comprobarCanje(p) {
   if (p.estado === 'canjeado') throw new ErrorPedido(`Este código ya se usó el ${new Date(p.canjeadoEn).toLocaleDateString('es-CR')}.`);
-  if (p.estado !== 'pagado') throw new ErrorPedido('Este código no está activo.');
-  const hoyCR = new Date(Date.now() - 6 * 3600 * 1000).toISOString().slice(0, 10);
-  if (p.vence < hoyCR) throw new ErrorPedido(`Este código venció el ${fechaCorta(p.vence)[0]}.`);
-  const r = await db.actualizar(id, 'pagado', { estado: 'canjeado', canjeadoEn: new Date().toISOString() });
-  if (!r) throw new ErrorPedido('Este código ya se usó.');
+  const v = validez(p);
+  if (v.canjeable) return;
+  if (v.nivel === 'vencida') throw new ErrorPedido(`Este código venció el ${fechaCorta(p.vence)[0]}.`);
+  if (v.nivel === 'bloqueada') throw new ErrorPedido(`Certificado BLOQUEADO: ${v.motivo}. No se puede usar.`);
+  if (v.nivel === 'suspendida') throw new ErrorPedido(`Certificado SUSPENDIDO: ${v.motivo}.${v.revisable ? ' El spa debe revisarlo y autorizarlo en el panel.' : ' No se puede usar hasta que se resuelva.'}`);
+  throw new ErrorPedido('Este código no está activo.');
+}
+
+// Revisión del spa: permite usar un certificado suspendido por reembolso parcial (o por incidencias tras
+// ganar una disputa). Vale solo para lo que la persona vio en pantalla (huella); si algo cambió, se rechaza.
+export async function autorizarCanje(id, huella) {
+  const r = await db.modificar(id, (p) => {
+    const v = validez(p);
+    if (!v.revisable) throw new ErrorPedido(v.motivo ? `No se puede autorizar: ${v.motivo}.` : 'Este certificado no necesita revisión.');
+    if (v.huella !== huella) throw new ErrorPedido('El pedido cambió mientras lo revisabas. Actualiza la lista y vuelve a revisarlo.');
+    const revision = { huella, motivo: v.motivo, en: new Date().toISOString(), por: 'spa' };
+    return { ...p, revisionCanje: revision, revisiones: [...(p.revisiones || []), revision].slice(-20) };
+  });
+  if (!r) throw new ErrorPedido('Ese pedido no existe.');
   return r;
 }
 

@@ -22,11 +22,11 @@ export function suite({ almacen }) {
   });
   for (const k of ['VERCEL_ENV', 'VERCEL_URL', 'VERCEL_BRANCH_URL', 'SITIO_URL', 'ONVO_ACCOUNT_ID', 'KV_REST_API_URL', 'UPSTASH_REDIS_REST_URL']) delete process.env[k];
   if (almacen === 'upstash') {
-    process.env.CERTIFICADOS_SPA_KV_REST_API_URL = 'https://redis.simulado';
-    process.env.CERTIFICADOS_SPA_KV_REST_API_TOKEN = 'token-simulado';
+    process.env.PREVIEW_KV_REST_API_URL = 'https://redis.simulado';
+    process.env.PREVIEW_KV_REST_API_TOKEN = 'token-simulado';
   } else {
-    delete process.env.CERTIFICADOS_SPA_KV_REST_API_URL;
-    delete process.env.CERTIFICADOS_SPA_KV_REST_API_TOKEN;
+    delete process.env.PREVIEW_KV_REST_API_URL;
+    delete process.env.PREVIEW_KV_REST_API_TOKEN;
   }
 
   let rutaAdminGet, sim, db, pedidos, pagos, onvoMod, rutaTarjeta, rutaEstado, rutaReintentar, rutaWebhook, rutaPedido, rutaAdmin, rutaCatalogo;
@@ -583,7 +583,7 @@ export function suite({ almacen }) {
     let p = await db.obtener(id);
     assert.equal(p.reembolsos.ref_1.status, 'succeeded');
     assert.equal(pagos.estadoVisible(p), 'reembolso_parcial');
-    assert.equal(p.estado, 'pagado', 'no se anula la tarjeta automáticamente');
+    assert.equal(p.estado, 'pagado', 'el pedido y su código se conservan (el canje se bloquea aparte)');
     await webhook(evento('refund.succeeded', { ...r1, id: 'ref_2', amount: TOTAL * 100 - 2000000 }));
     p = await db.obtener(id);
     assert.equal(pagos.estadoVisible(p), 'reembolsado');

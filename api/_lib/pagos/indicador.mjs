@@ -5,7 +5,7 @@
 // Tonos: verde = confirmado · naranja = pendiente/procesando · rojo = fallido/cancelado
 //        morado = disputa · azul = reembolso · amarillo = requiere revisión
 
-const hoyCR = (ahora) => new Date(ahora - 6 * 3600e3).toISOString().slice(0, 10);
+import { validez } from './validez.mjs';
 
 export function indicadorPago(p, estadoPago, ahora = Date.now()) {
   const tarjeta = (p.metodo || 'sinpe') === 'tarjeta';
@@ -48,7 +48,12 @@ export function indicadorPago(p, estadoPago, ahora = Date.now()) {
 export function indicadorTarjeta(p, ahora = Date.now()) {
   switch (p.estado) {
     case 'pagado':
-      return p.vence && p.vence < hoyCR(ahora) ? { tono: 'rojo', texto: 'Vencida' } : { tono: 'verde', texto: 'Activa' };
+      return {
+        activa: { tono: 'verde', texto: 'Activa' },
+        vencida: { tono: 'rojo', texto: 'Vencida' },
+        suspendida: { tono: 'amarillo', texto: 'Suspendida' },
+        bloqueada: { tono: 'rojo', texto: 'Bloqueada' },
+      }[validez(p, ahora).nivel];
     case 'canjeado': return { tono: 'azul', texto: 'Usada' };
     case 'cancelado': return { tono: 'gris', texto: 'No emitida (pedido cancelado)' };
     default: return { tono: 'gris', texto: 'Sin emitir' };

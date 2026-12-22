@@ -77,7 +77,7 @@ test('URLs de regreso: Preview usa la URL estable de la rama, nunca el dominio r
   assert.throws(() => urlBase(req('https://malo.com/api'), { VERCEL_ENV: 'preview', VERCEL_BRANCH_URL: 'malo.com' }));
 });
 
-test('base de datos: en Preview usa PREVIEW_KV_* (separada); en producción la ignora', async () => {
+test('base de datos: en Preview solo PREVIEW_KV_*, y sin ella queda bloqueada; en producción solo la real', async () => {
   const { execFileSync } = await import('node:child_process');
   const ver = (env) => execFileSync(process.execPath, ['-e', "import('./api/_lib/almacen.mjs').then(m=>console.log(m.NOMBRE_ALMACEN+'|'+m.ALMACEN_PREVIEW))"], {
     env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, ...env }, cwd: new URL('..', import.meta.url),
@@ -86,8 +86,15 @@ test('base de datos: en Preview usa PREVIEW_KV_* (separada); en producción la i
   const pruebas = { PREVIEW_KV_REST_API_URL: 'https://pruebas.upstash.io', PREVIEW_KV_REST_API_TOKEN: 't2' };
   assert.equal(ver({ ...real, ...pruebas, VERCEL_ENV: 'preview' }), 'PREVIEW|true');
   assert.equal(ver({ ...real, ...pruebas, VERCEL_ENV: 'production' }), 'CERTIFICADOS_SPA|false');
-  assert.equal(ver({ ...real, VERCEL_ENV: 'preview' }), 'CERTIFICADOS_SPA|false');
-  assert.equal(ver({ ...real, PREVIEW_KV_REST_API_URL: 'https://pruebas.upstash.io', VERCEL_ENV: 'preview' }), 'CERTIFICADOS_SPA|false', 'sin token no se mezcla');
+  const bloqueada = 'ninguna (bloqueada)|false';
+  assert.equal(ver({ ...real, VERCEL_ENV: 'preview' }), bloqueada);
+  assert.equal(ver({ ...real, PREVIEW_KV_REST_API_URL: 'https://pruebas.upstash.io', VERCEL_ENV: 'preview' }), bloqueada, 'sin token no se mezcla');
+  assert.equal(ver({ ...real, PREVIEW_KV_REST_API_URL: 'https://REAL.upstash.io/', PREVIEW_KV_REST_API_TOKEN: 't1', VERCEL_ENV: 'preview' }), bloqueada, 'PREVIEW_KV_* apuntando a la base real');
+  assert.equal(ver({ KV_REST_API_URL: 'https://real.upstash.io', KV_REST_API_TOKEN: 't', UPSTASH_REDIS_REST_URL: 'https://real.upstash.io', UPSTASH_REDIS_REST_TOKEN: 't', VERCEL_ENV: 'preview' }), bloqueada, 'los otros nombres tampoco');
+  assert.equal(ver({ ...real, VERCEL_ENV: 'development' }), bloqueada);
+  assert.equal(ver({ ...real, VERCEL: '1' }), bloqueada, 'en Vercel sin saber el entorno');
+  assert.equal(ver({ ...pruebas, VERCEL_ENV: 'production' }), bloqueada, 'producción nunca usa la de pruebas');
+  assert.equal(ver({ ...real }), 'archivo local (.datos)|false', 'en la computadora tampoco se abre la real');
 });
 
 test('en Preview sin base separada, el pago con tarjeta queda apagado', async () => {

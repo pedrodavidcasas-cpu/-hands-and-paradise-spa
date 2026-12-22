@@ -242,7 +242,20 @@ test('panel (navegador): colores por estado; reembolso, disputa y revisión no s
     assert.equal(v.pago.tono, tono, id + ' ' + titulo);
     assert.equal(v.chipPago, titulo);
   }
-  assert.equal((await vista(reembolso, 'pdf')).tarjeta.texto, 'Activa', 'la tarjeta se muestra aparte del reembolso');
+  for (const [id, texto] of [[reembolso, 'Bloqueada'], [perdida, 'Bloqueada'], [disputa, 'Suspendida'], [parcial, 'Suspendida'], [duplicado, 'Activa']]) {
+    const v = await vista(id, 'pdf');
+    assert.equal(v.tarjeta.texto, texto);
+    assert.equal(v.botones.some((b) => b.startsWith('reenviar')), texto === 'Activa', 'no se reenvía un certificado retenido');
+    assert.equal(v.botones.some((b) => b.startsWith('autorizar_canje')), id === parcial, 'solo el reembolso parcial admite revisión');
+  }
+  // Consultar el código en el mostrador avisa; tras la revisión del spa vuelve a estar activa.
+  const codigo = (await db.obtener(parcial)).codigo;
+  await db.modificar(parcial, (x) => ({ ...x, modo: 'live' })); // los códigos de prueba tienen su propio aviso
+  await js(`document.getElementById('codigo').value = '${codigo}'; document.getElementById('consultar').click(); 1`);
+  await hasta(`/SUSPENDIDA, no se puede usar: hubo un reembolso parcial/.test(document.getElementById('resultado-codigo').textContent)`);
+  await pulsar(parcial, 'autorizar_canje');
+  await hasta(`/Revisión guardada/.test(document.getElementById('msg').textContent)`);
+  assert.equal((await vista(parcial, 'pdf')).tarjeta.texto, 'Activa');
   assert.match((await vista(rechazado, 'conciliar')).pago.texto, /Motivo: Fondos insuficientes/);
   const vs = await vista(sinpe, 'confirmar');
   assert.ok(vs.botones.includes('confirmar:b-verde:Confirmar pago y enviar tarjeta'), 'SINPE conserva su confirmación manual');

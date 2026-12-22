@@ -1,25 +1,39 @@
 // Dónde se guardan los pedidos de tarjetas de regalo.
-// - En local (sin variables de Upstash): un archivo JSON en .datos/ (no se sube a Git).
+// - En local (sin variables de pruebas): un archivo JSON en .datos/ (no se sube a Git).
 // - En producción: Upstash Redis (CERTIFICADOS_SPA_KV_REST_API_URL / _TOKEN, que creó Vercel al conectarla;
 //   también acepta KV_REST_API_* o UPSTASH_REDIS_REST_*).
-// - En Preview y local: si existen PREVIEW_KV_REST_API_URL / _TOKEN se usa ESA base (separada de la real)
-//   y tiene prioridad. En producción (VERCEL_ENV=production) esas variables se ignoran siempre.
+// - La base REAL solo se puede abrir con VERCEL_ENV=production. En Preview y local solo se usa
+//   PREVIEW_KV_REST_API_URL / _TOKEN (que en producción se ignoran siempre).
+// - En Vercel, si falta la base que corresponde, el almacén queda BLOQUEADO: toda lectura o escritura
+//   falla con ErrorAlmacen. Nunca se recurre a la otra base.
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 
 // URL y token siempre se toman en pareja (nunca la URL de una base con el token de otra).
 const par = (u, t) => (process.env[u] && process.env[t] ? [process.env[u], process.env[t], u] : null);
-const PREVIEW = process.env.VERCEL_ENV !== 'production' && par('PREVIEW_KV_REST_API_URL', 'PREVIEW_KV_REST_API_TOKEN');
-const [URL_KV, TOKEN_KV, ORIGEN_KV] =
-  PREVIEW ||
-  par('CERTIFICADOS_SPA_KV_REST_API_URL', 'CERTIFICADOS_SPA_KV_REST_API_TOKEN') ||
-  par('KV_REST_API_URL', 'KV_REST_API_TOKEN') ||
-  par('UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN') ||
-  [];
-export const MODO_ALMACEN = URL_KV && TOKEN_KV ? 'upstash' : 'local';
+const PRODUCCION = process.env.VERCEL_ENV === 'production';
+const EN_VERCEL = !!(process.env.VERCEL || process.env.VERCEL_ENV);
+const host = (u) => { try { return new URL(u).host.toLowerCase(); } catch { return null; } };
+// Descuido posible: copiar en PREVIEW_KV_* los datos de la base real. Si apuntan al mismo sitio, no se acepta.
+const esLaReal = (u) => !!host(u) && host(u) === host(process.env.CERTIFICADOS_SPA_KV_REST_API_URL);
+const pruebas = PRODUCCION ? null : par('PREVIEW_KV_REST_API_URL', 'PREVIEW_KV_REST_API_TOKEN');
+const PREVIEW = pruebas && !esLaReal(pruebas[0]) ? pruebas : null;
+const REAL = PRODUCCION
+  ? par('CERTIFICADOS_SPA_KV_REST_API_URL', 'CERTIFICADOS_SPA_KV_REST_API_TOKEN') ||
+    par('KV_REST_API_URL', 'KV_REST_API_TOKEN') ||
+    par('UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN')
+  : null;
+const [URL_KV, TOKEN_KV, ORIGEN_KV] = PREVIEW || REAL || [];
+// 'upstash' | 'local' (solo en la computadora) | 'bloqueado'
+export const MODO_ALMACEN = URL_KV ? 'upstash' : EN_VERCEL || pruebas ? 'bloqueado' : 'local';
 // true si se está usando la base separada de pruebas (Preview).
 export const ALMACEN_PREVIEW = !!PREVIEW;
-export const NOMBRE_ALMACEN = MODO_ALMACEN === 'local' ? 'archivo local (.datos)' : ORIGEN_KV.replace(/_KV_REST_API_URL$|_REST_URL$/, '');
+export const NOMBRE_ALMACEN = { local: 'archivo local (.datos)', bloqueado: 'ninguna (bloqueada)' }[MODO_ALMACEN] || ORIGEN_KV.replace(/_KV_REST_API_URL$|_REST_URL$/, '');
+
+export class ErrorAlmacen extends Error {}
+const MOTIVO_BLOQUEO = PRODUCCION
+  ? 'La base de datos no está configurada. No se guardó ni se leyó nada.'
+  : 'Base de datos de pruebas sin configurar en este entorno (PREVIEW_KV_REST_API_URL y PREVIEW_KV_REST_API_TOKEN). Por seguridad no se leyó ni se guardó nada.';
 
 // ---------- local ----------
 // CERT_DATOS_DIR permite usar otra carpeta (las pruebas automáticas usan una temporal).
@@ -28,7 +42,8 @@ const carpeta = process.env.CERT_DATOS_DIR
   : new URL('../../.datos/', import.meta.url);
 const archivo = new URL('certificados.json', carpeta);
 let cola = Promise.resolve();
-const enCola = (fn) => (cola = cola.then(fn, fn));
+// Todo lo que no va a Upstash pasa por aquí: con el almacén bloqueado, no se lee ni se escribe nada.
+const enCola = (fn) => (MODO_ALMACEN === 'bloqueado' ? Promise.reject(new ErrorAlmacen(MOTIVO_BLOQUEO)) : (cola = cola.then(fn, fn)));
 
 async function leerLocal() {
   try { return JSON.parse(await readFile(archivo, 'utf8')); }

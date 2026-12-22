@@ -8,12 +8,13 @@
 //   pedido → intentos[].sesionId (lo guardamos al crear el enlace) → sesión.paymentIntentId → intento de pago.
 //   Índices: cert:onvo:sesion:<sesión> → pedido · cert:onvo:pi:<intento> → pedido.
 import * as db from './almacen.mjs';
-import { crearPedido, emitirTarjeta, enviarTarjeta, correoAvisoSpaTarjeta, ErrorPedido } from './pedidos.mjs';
+import { crearPedido, emitirTarjeta, enviarTarjeta, canjear, correoAvisoSpaTarjeta, ErrorPedido } from './pedidos.mjs';
 import { SPA, colones } from './catalogo.mjs';
 import { enviarCorreo } from './correo.mjs';
 import { aMenores, MONEDA } from './pagos/dinero.mjs';
 import * as onvo from './pagos/onvo.mjs';
 import { log, enmascarar } from './pagos/registro.mjs';
+import { validez, movimientos } from './pagos/validez.mjs';
 
 const KS = (sesion) => 'cert:onvo:sesion:' + sesion;
 const KPI = (pi) => 'cert:onvo:pi:' + pi;
@@ -22,6 +23,8 @@ const KIDEM = (clave) => 'cert:idem:' + clave;
 const KBLOQUEO = (id) => 'cert:onvo:bloqueo:' + id;
 const KEVENTO = (id) => 'cert:onvo:evento:' + id;
 const LISTA_EVENTOS = 'cert:onvo:eventos';
+// Reembolsos y disputas que llegaron antes de saber a qué pedido pertenece el pago (ids de evento).
+const KESPERA = (pi) => 'cert:onvo:espera:' + pi;
 const MAX_INTENTOS = 6;
 const DIA = 86400;
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -30,8 +33,8 @@ const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 // los pedidos van a la base de datos SEPARADA de pruebas (nunca a la de pedidos reales).
 export function configuracion() {
   const cfg = onvo.configuracion();
-  if (process.env.VERCEL_ENV === 'preview' && !db.ALMACEN_PREVIEW) {
-    cfg.problemas.push('en Preview falta la base de datos separada (PREVIEW_KV_REST_API_URL y PREVIEW_KV_REST_API_TOKEN)');
+  if (db.MODO_ALMACEN === 'bloqueado') {
+    cfg.problemas.push(process.env.VERCEL_ENV === 'production' ? 'falta la base de datos' : 'falta la base de datos separada de pruebas (PREVIEW_KV_REST_API_URL y PREVIEW_KV_REST_API_TOKEN)');
     cfg.habilitado = false;
   }
   return cfg;
@@ -226,11 +229,16 @@ export async function conciliarPedido(id, pista = {}) {
   const exitos = [];
   let procesando = false;
   let fallo = null;
+  // Si el certificado ya se emitió, un reembolso que diga ONVO se guarda como estado del pago
+  // (cubre el caso de que el aviso del reembolso se retrase o se pierda).
+  const pagoEmitido = ['pagado', 'canjeado'].includes(p.estado) ? p.pago.paymentIntentId : null;
+  let estadoOnvo = null;
   for (const piId of candidatos) {
     const pi = await onvo.obtenerIntento(cfg, piId);
     const ligado = sesionDeIntento.has(piId) || piId === p.pago.paymentIntentId || (pi.metadata && pi.metadata.pedidoId === p.id);
     if (!ligado) { log('intento_no_ligado', { pedido: id, intento: piId }); continue; }
     if (pi.mode && pi.mode !== cfg.modo) { incidencias.push({ tipo: 'modo_incorrecto', clave: 'modo-' + piId, detalle: `Pago ${piId} en modo ${pi.mode}` }); continue; }
+    if (piId === pagoEmitido) estadoOnvo = pi.status;
     const moneda = String(pi.currency || '').toUpperCase();
     const recibido = typeof pi.receivedAmount === 'number' && pi.receivedAmount > 0 ? pi.receivedAmount : pi.amount;
     if (pi.status === 'succeeded') {
@@ -239,6 +247,8 @@ export async function conciliarPedido(id, pista = {}) {
       } else {
         incidencias.push({ tipo: 'monto_no_coincide', clave: 'monto-' + piId, detalle: `Pago ${piId}: ${pi.amount} ${moneda} (recibido ${recibido}); se esperaba ${esperado} ${MONEDA}. No se emitió la tarjeta.` });
       }
+    } else if (piId === pagoEmitido) {
+      continue; // ya emitido: basta con el estado guardado (no es una incidencia de emisión)
     } else if (['refunded', 'partially_refunded'].includes(pi.status)) {
       incidencias.push({ tipo: 'reembolsado_antes_de_emitir', clave: 'reemb-' + piId, detalle: `Pago ${piId} figura como ${pi.status}. No se emitió la tarjeta.` });
     } else if (['processing', 'requires_capture', 'requires_action'].includes(pi.status)) {
@@ -252,6 +262,7 @@ export async function conciliarPedido(id, pista = {}) {
   p = await db.modificar(id, (x) => {
     x.pago.intentos = x.pago.intentos.map((i) => (i.sesionId && estadosSesion[i.sesionId] ? { ...i, estado: estadosSesion[i.sesionId] } : i));
     x.pago.verificadoEn = ahora;
+    if (estadoOnvo) x.pago.estadoOnvo = estadoOnvo;
     if (x.estado === 'pendiente' && !exitos.length) {
       if (incidencias.length) x.pago.estado = 'revision';
       else if (procesando) x.pago.estado = 'procesando';
@@ -262,8 +273,11 @@ export async function conciliarPedido(id, pista = {}) {
   });
   // Índice intento → pedido para todos los intentos ligados (así los webhooks de fallo, proceso,
   // reembolso o disputa encuentran el pedido aunque ONVO no copie la metadata al intento).
-  for (const piId of new Set([...sesionDeIntento.keys(), ...exitos.map((e) => e.piId)])) await db.claveGuardar(KPI(piId), id);
-  if (!exitos.length) return { pedido: p, resultado: 'sin_pago' };
+  for (const piId of new Set([...sesionDeIntento.keys(), ...exitos.map((e) => e.piId)])) {
+    await db.claveGuardar(KPI(piId), id);
+    await aplicarEnEspera(piId);
+  }
+  if (!exitos.length) return { pedido: await db.obtener(id), resultado: estadoOnvo ? 'ya_pagado' : 'sin_pago' };
 
   const distintos = [...new Set(exitos.map((e) => e.piId))];
   const elegido = exitos.find((e) => e.piId === p.pago.paymentIntentId) || exitos[0];
@@ -306,9 +320,29 @@ function agregarIncidencias(x, lista) {
   return x;
 }
 
+// Suspendido o bloqueado: no se envía por correo un certificado que no se puede usar.
+export const certificadoRetenido = (p) => ['suspendida', 'bloqueada'].includes(validez(p).nivel);
+
+// Canje desde el panel: antes de marcarlo como usado se le pregunta a ONVO si el pago sigue en pie, por si
+// el aviso de un reembolso viene retrasado. Si ONVO no contesta se decide con lo ya guardado.
+// La regla que bloquea está en canjear() (pedidos.mjs), así que nada puede saltársela.
+export async function canjearVerificado(codigo) {
+  const id = await db.idPorCodigo(String(codigo || '').trim().toUpperCase());
+  const p = id && (await db.obtener(id));
+  const cfg = onvo.configuracion();
+  if (p && p.metodo === 'tarjeta' && p.estado === 'pagado' && p.pago?.paymentIntentId && cfg.llave && p.modo === cfg.modo) {
+    try {
+      const pi = await onvo.obtenerIntento(cfg, p.pago.paymentIntentId);
+      if (pi.status !== p.pago.estadoOnvo) await db.modificar(id, (x) => ({ ...x, pago: { ...x.pago, estadoOnvo: pi.status } }));
+    } catch (e) { log('canje_sin_consulta_onvo', { pedido: id, error: e.message }); }
+  }
+  return canjear(codigo);
+}
+
 // Envía la tarjeta y avisa al spa. Si el correo falla, el pago y la tarjeta siguen confirmados:
 // queda marcado como "fallido" y se reintenta (con la misma clave de idempotencia).
 async function entregar(p) {
+  if (certificadoRetenido(p)) { log('correo_retenido', { pedido: p.id }); return; }
   try {
     await enviarTarjeta(p);
   } catch (e) {
@@ -331,6 +365,7 @@ async function entregar(p) {
 // correo que sí salió. Pasado ese plazo solo se reenvía a mano desde el panel («Reenviar correo»).
 export const VENTANA_REINTENTO_CORREO_MS = 23 * 3600 * 1000;
 async function reintentarCorreoSiFalta(p) {
+  if (certificadoRetenido(p)) return;
   const c = p.correoTarjeta;
   if (p.estado !== 'pagado' || !c || !['pendiente', 'fallido'].includes(c.estado) || (c.intentos || 0) >= 5) return;
   if (c.ultimoIntento && Date.now() - Date.parse(c.ultimoIntento) < 60_000) return;
@@ -341,10 +376,10 @@ async function reintentarCorreoSiFalta(p) {
 // ---------- 3. Estado para el cliente (página de regreso) ----------
 export function estadoVisible(p) {
   if (p.metodo !== 'tarjeta') return { pendiente: 'pendiente_pago', cancelado: 'cancelado' }[p.estado] || 'pagado';
-  const disputas = Object.values(p.disputas || {});
-  if (disputas.some((d) => ['needs_response', 'under_review'].includes(d.status))) return 'en_disputa';
-  const reembolsado = Object.values(p.reembolsos || {}).filter((r) => r.status === 'succeeded').reduce((t, r) => t + (r.amount || 0), 0);
-  if (reembolsado > 0) return reembolsado >= (p.pago.monto || aMenores(p.total)) ? 'reembolsado' : 'reembolso_parcial';
+  const m = movimientos(p);
+  if (m.abierta) return 'en_disputa';
+  if (m.total) return 'reembolsado';
+  if (m.parcial) return 'reembolso_parcial';
   if (p.estado === 'pagado' || p.estado === 'canjeado') return 'pagado';
   if (p.estado === 'cancelado') return 'cancelado';
   return p.pago.estado === 'pendiente' ? 'pendiente_pago' : p.pago.estado;
@@ -465,11 +500,11 @@ export async function procesarEvento(evt) {
     case 'refund.created':
     case 'refund.succeeded':
     case 'refund.failed':
-      return guardarObjeto(o, 'reembolsos', tipo);
+      return guardarObjeto(o, 'reembolsos', tipo, evt);
     case 'dispute.created':
     case 'dispute.updated':
     case 'dispute.closed':
-      return guardarObjeto(o, 'disputas', tipo);
+      return guardarObjeto(o, 'disputas', tipo, evt);
     default: {
       // Red de seguridad: si ONVO estrena o renombra un evento de pago o de checkout, no se confía en
       // su nombre, pero sí se le pregunta a ONVO por ese pedido (conciliar valida importe, moneda y estado).
@@ -484,20 +519,27 @@ export async function procesarEvento(evt) {
 }
 
 // Guarda un reembolso o disputa en su pedido. Si llega una versión más vieja (eventos
-// desordenados) no pisa la más nueva. No reembolsa ni anula nada: solo registra y alerta.
-async function guardarObjeto(o, campo, tipo) {
+// desordenados) no pisa la más nueva. No reembolsa ni cobra nada; con estos datos, validez() decide
+// si el certificado se puede canjear.
+async function guardarObjeto(o, campo, tipo, evt) {
   const piId = o.paymentIntentId;
-  const id = piId && (await db.claveLeer(KPI(piId)));
-  if (!id) return { estado: 'ignorado', motivo: `${campo}: pago no ligado a un pedido` };
+  let id = piId && (await db.claveLeer(KPI(piId)));
+  if (!id && piId) {
+    // Llegó antes que el pago: se deja apuntado y se aplica en cuanto se sepa de qué pedido es.
+    // Se vuelve a mirar después de apuntarlo, por si el pedido se ligó justo en medio.
+    await db.listaAgregar(KESPERA(piId), Date.now(), evt.id);
+    id = await db.claveLeer(KPI(piId));
+  }
+  if (!id) return { estado: 'ignorado', motivo: `${campo}: pago no ligado (todavía) a un pedido` };
   const datos = {
-    id: o.id, amount: o.amount, currency: o.currency, status: o.status, reason: o.reason || null,
+    id: o.id, paymentIntentId: piId, amount: o.amount, currency: o.currency, status: o.status, reason: o.reason || null,
     failureReason: o.failureReason || null, responseDueAt: o.responseDueAt || null,
-    createdAt: o.createdAt || null, updatedAt: o.updatedAt || null, ultimoEvento: tipo,
+    createdAt: o.createdAt || null, updatedAt: o.updatedAt || null, ultimoEvento: tipo, eventoEn: evt.createdAt || null,
   };
   await db.modificar(id, (x) => {
     x[campo] ||= {};
     const previo = x[campo][o.id];
-    if (previo && previo.updatedAt && datos.updatedAt && previo.updatedAt > datos.updatedAt) return null;
+    if (previo && esAnterior(datos, previo)) return null;
     x[campo][o.id] = { ...(previo || {}), ...datos, historial: [...((previo && previo.historial) || []), { tipo, status: o.status, en: new Date().toISOString() }].slice(-20) };
     return x;
   });
@@ -505,9 +547,35 @@ async function guardarObjeto(o, campo, tipo) {
   return { estado: 'procesado', motivo: `${id}: ${tipo} (${o.status})` };
 }
 
+// ¿El dato que llega es más viejo que el guardado? Manda updatedAt; si empata o falta, la fecha del
+// evento; y si tampoco decide, un estado ya resuelto no vuelve a «pendiente» o «abierto».
+const RESUELTO = ['succeeded', 'failed', 'won', 'lost'];
+function esAnterior(nuevo, previo) {
+  for (const campo of ['updatedAt', 'eventoEn']) {
+    const a = Date.parse(nuevo[campo]), b = Date.parse(previo[campo]);
+    if (a < b) return true;
+    if (a > b) return false;
+  }
+  return RESUELTO.includes(previo.status) && !RESUELTO.includes(nuevo.status);
+}
+
+// Aplica los reembolsos y disputas que llegaron antes de saber a qué pedido pertenecía el pago.
+async function aplicarEnEspera(piId) {
+  for (const idEvento of await db.listaLeer(KESPERA(piId))) {
+    const guardado = await db.claveLeer(KEVENTO(idEvento));
+    if (!guardado || JSON.parse(guardado).estado === 'procesado') continue;
+    const r = await procesarEvento(JSON.parse(JSON.parse(guardado).cuerpo));
+    await marcarEvento(idEvento, r.estado, r.motivo);
+  }
+}
+
 // Alertas para el panel.
 export function alertas(p) {
   const a = [];
+  const v = validez(p);
+  if (v.nivel === 'usada' && v.motivo) a.push(`El certificado YA SE USÓ el ${new Date(p.canjeadoEn).toLocaleDateString('es-CR', { timeZone: 'America/Costa_Rica' })} y ${v.motivo}. Requiere atención del spa.`);
+  if (v.nivel === 'bloqueada') a.push(`Certificado bloqueado: ${v.motivo}. No se puede canjear.`);
+  if (v.nivel === 'suspendida') a.push(`Certificado suspendido: ${v.motivo}.${v.revisable ? ' Revísalo y decide si se puede usar.' : ' Se resolverá solo cuando ONVO avise.'}`);
   for (const i of p.incidencias || []) a.push(i.detalle);
   for (const d of Object.values(p.disputas || {})) {
     if (['needs_response', 'under_review'].includes(d.status)) a.push(`Disputa abierta (${d.status})${d.responseDueAt ? ', responder antes del ' + d.responseDueAt.slice(0, 10) : ''}.`);
