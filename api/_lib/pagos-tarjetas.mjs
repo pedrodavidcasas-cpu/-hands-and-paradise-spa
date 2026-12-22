@@ -431,7 +431,8 @@ async function pedidoDeIntento(o) {
 // Lanza solo ante fallos temporales (ONVO o la base de datos no responden): así ONVO lo reintenta.
 export async function procesarEvento(evt) {
   const o = (evt.data && evt.data.object) || {};
-  switch (evt.type) {
+  const tipo = onvo.nombreEvento(evt.type); // acepta los dos formatos de nombre documentados
+  switch (tipo) {
     case 'checkout_session.succeeded': {
       const id = typeof o.id === 'string' && (await db.claveLeer(KS(o.id)));
       if (!id) return { estado: 'ignorado', motivo: 'sesión que no es de este sitio' };
@@ -450,7 +451,7 @@ export async function procesarEvento(evt) {
     case 'payment_intent.canceled': {
       const id = await pedidoDeIntento(o);
       if (!id) return { estado: 'ignorado', motivo: 'intento sin pedido conocido' };
-      const nuevo = evt.type === 'payment_intent.failed' ? 'fallido' : 'cancelado';
+      const nuevo = tipo === 'payment_intent.failed' ? 'fallido' : 'cancelado';
       // Un fallo viejo NUNCA revierte un pedido ya pagado (los eventos pueden llegar desordenados).
       const r = await db.modificar(id, (x) => {
         if (x.estado !== 'pendiente' || x.pago.estado === 'pagado') return null;
@@ -464,13 +465,21 @@ export async function procesarEvento(evt) {
     case 'refund.created':
     case 'refund.succeeded':
     case 'refund.failed':
-      return guardarObjeto(o, 'reembolsos', evt.type);
+      return guardarObjeto(o, 'reembolsos', tipo);
     case 'dispute.created':
     case 'dispute.updated':
     case 'dispute.closed':
-      return guardarObjeto(o, 'disputas', evt.type);
-    default:
-      return { estado: 'ignorado', motivo: 'tipo de evento no usado' };
+      return guardarObjeto(o, 'disputas', tipo);
+    default: {
+      // Red de seguridad: si ONVO estrena o renombra un evento de pago o de checkout, no se confía en
+      // su nombre, pero sí se le pregunta a ONVO por ese pedido (conciliar valida importe, moneda y estado).
+      const id = typeof o.id !== 'string' ? null
+        : o.object === 'checkout_session' ? await db.claveLeer(KS(o.id))
+        : o.object === 'payment_intent' ? await pedidoDeIntento(o) : null;
+      if (!id) return { estado: 'ignorado', motivo: 'tipo de evento no usado' };
+      const r = await conciliarPedido(id, o.object === 'payment_intent' ? { paymentIntentId: o.id } : {});
+      return { estado: 'procesado', motivo: `${id}: ${r.resultado} (evento no previsto: ${tipo.slice(0, 60)})` };
+    }
   }
 }
 

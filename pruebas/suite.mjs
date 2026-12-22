@@ -225,6 +225,72 @@ export function suite({ almacen }) {
     assert.equal(sim.correo.enviados.filter((c) => c.clave === `tarjeta-${id}-1-comprador`).length, 1, 'un solo correo al comprador');
   });
 
+  test('nombres con guiones (formato anterior): el pago exitoso se procesa igual, por sesión o por intento', async () => {
+    const a = await pedidoPagado();
+    assert.equal((await webhook({ ...sesionExitosa(a.s, a.pi), type: 'checkout-session.succeeded' })).status, 200);
+    assert.equal((await db.obtener(a.id)).estado, 'pagado');
+    const b = await pedidoPagado();
+    sim.onvo.intentos.get(b.pi.id).metadata = { pedidoId: b.id };
+    assert.equal((await webhook(intentoEvt('payment-intent.succeeded', { ...b.pi, metadata: { pedidoId: b.id } }))).status, 200);
+    assert.equal((await db.obtener(b.id)).estado, 'pagado');
+  });
+
+  test('el mismo pago avisado con los dos formatos a la vez → un solo código y un solo correo', async () => {
+    const { id, s, pi } = await pedidoPagado();
+    const nuevo = sesionExitosa(s, pi);
+    const viejo = { ...sesionExitosa(s, pi), type: 'checkout-session.succeeded' }; // otro id de evento
+    const r = await Promise.all([webhook(nuevo), webhook(viejo), webhook(nuevo), webhook(viejo)]);
+    assert.ok(r.every((x) => x.status === 200), JSON.stringify(r));
+    assert.equal((await db.obtener(id)).estado, 'pagado');
+    assert.equal(sim.correo.enviados.filter((c) => c.clave === `tarjeta-${id}-1-comprador`).length, 1);
+    assert.deepEqual((await db.obtener(id)).incidencias || [], []);
+  });
+
+  test('payment-intent.deferred, failed y canceled con guiones: en proceso, rechazado y cancelado, sin emitir', async () => {
+    const a = await pedidoPagado({ status: 'processing' });
+    await pagos.conciliarPedido(a.id); // liga el intento al pedido
+    await db.modificar(a.id, (x) => { x.pago.estado = 'pendiente'; return x; });
+    await webhook(intentoEvt('payment-intent.deferred', a.pi));
+    assert.equal((await db.obtener(a.id)).pago.estado, 'procesando');
+    await webhook(intentoEvt('payment-intent.failed', { ...a.pi, lastPaymentError: { message: 'declined' } }));
+    assert.equal((await db.obtener(a.id)).pago.estado, 'fallido');
+    await webhook(intentoEvt('payment-intent.canceled', a.pi));
+    const p = await db.obtener(a.id);
+    assert.equal(p.pago.estado, 'cancelado');
+    assert.equal(p.codigo, undefined);
+  });
+
+  test('el nombre del evento nunca basta: firma, importe y moneda se validan en ambos formatos', async () => {
+    const a = await pedidoPagado();
+    const evt = { ...sesionExitosa(a.s, a.pi), type: 'checkout-session.succeeded' };
+    assert.equal((await webhook(evt, { secreto: 'whsec_otro' })).status, 401);
+    assert.equal((await webhook(evt, { firma: '' })).status, 401);
+    assert.equal((await webhook({ ...evt, mode: 'live' })).status, 400);
+    assert.equal((await db.obtener(a.id)).estado, 'pendiente');
+    for (const malo of [{ amount: 100 }, { currency: 'USD' }, { status: 'requires_payment_method' }]) {
+      const b = await pedidoPagado(malo);
+      await webhook({ ...sesionExitosa(b.s, b.pi), type: 'checkout-session.succeeded' });
+      const p = await db.obtener(b.id);
+      assert.equal(p.estado, 'pendiente');
+      assert.equal(p.codigo, undefined);
+    }
+  });
+
+  test('evento de pago con un nombre desconocido: se consulta a ONVO en vez de perderlo', async () => {
+    const a = await pedidoPagado();
+    const evt = sesionExitosa(a.s, a.pi);
+    evt.type = 'checkout_session.completed_v2';
+    evt.data.object.object = 'checkout_session';
+    assert.equal((await webhook(evt)).status, 200);
+    assert.equal((await db.obtener(a.id)).estado, 'pagado');
+    // Sin pagar, un evento desconocido no confirma nada; y los ajenos se ignoran con 200.
+    const { d } = await iniciar();
+    const p = await pedidoDeRef(d.ref);
+    await webhook(evento('checkout_session.algo', { object: 'checkout_session', id: sesionDe(p), status: 'complete', paymentStatus: 'paid' }));
+    assert.equal((await db.obtener(p.id)).estado, 'pendiente');
+    assert.equal((await webhook(evento('payout.paid', { object: 'payout', id: 'po_1' }))).status, 200);
+  });
+
   test('payment_intent.succeeded que llega antes que la sesión (con metadata.pedidoId) también confirma', async () => {
     const { id, pi } = await pedidoPagado();
     const p0 = await db.obtener(id);

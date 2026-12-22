@@ -2,7 +2,7 @@
 // La única "autenticación" es la firma criptográfica (X-Onvo-Signature, HMAC-SHA256, ±300 s).
 // 1) verificar firma sobre el cuerpo CRUDO  2) validar modo/cuenta  3) guardar el evento (único por id)
 // 4) procesarlo  5) responder 2xx. Si algo temporal falla, responde 5xx para que ONVO lo reintente.
-import { configuracion, verificarFirma } from '../_lib/pagos/onvo.mjs';
+import { configuracion, verificarFirma, nombreEvento } from '../_lib/pagos/onvo.mjs';
 import { registrarEvento, marcarEvento, procesarEvento } from '../_lib/pagos-tarjetas.mjs';
 import { log } from '../_lib/pagos/registro.mjs';
 import { json } from '../_lib/http.mjs';
@@ -37,7 +37,7 @@ export async function POST(req) {
     log('webhook_cuenta_incorrecta', { idEvento: evt.id });
     return json({ error: 'cuenta no autorizada' }, 400);
   }
-  if (evt.type === 'webhook_endpoint.test') {
+  if (nombreEvento(evt.type) === 'webhook_endpoint.test') {
     log('webhook_prueba_conexion', { idEvento: evt.id, modo: evt.mode });
     return json({ ok: true, prueba: true });
   }

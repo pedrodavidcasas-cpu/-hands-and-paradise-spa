@@ -101,6 +101,21 @@ input:focus,textarea:focus,button:focus-visible,.diseno:focus-visible{outline:2p
 .metodo input{width:19px;height:19px;accent-color:var(--oro);margin-top:2px;flex:none}
 .metodo b{display:block;font-weight:500;color:var(--oro3)}
 .metodo small{display:block;color:var(--suave);font-size:13px;line-height:1.4}
+/* Logos oficiales de los medios de pago en línea (no recolorear ni deformar) */
+.medios{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.medio{display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:7px;min-width:0;padding:10px 6px 8px;border:1px solid rgba(207,160,63,.16);border-radius:12px;background:var(--ink);font-size:12.5px;line-height:1.25;color:var(--txt);text-align:center}
+.medio.ancho{grid-column:1/-1}
+.logos{display:flex;gap:8px;justify-content:center}
+.logo{display:grid;place-items:center;width:58px;height:38px;border-radius:6px;background:#fff}
+.logo img{display:block;width:auto;height:auto;max-width:46px;max-height:27px}
+.logo.marca-oficial{background:none}
+.logo.marca-oficial img{max-width:none;max-height:none;height:38px}
+.logo .amex{max-height:30px}
+/* El archivo de Google trae su margen de respeto incluido: se agranda para que la marca iguale a las demás */
+.logo.marca-oficial .gpay{height:56px;margin:-9px -13px}
+@media(max-width:380px){.metodo .medios{margin-left:-31px;gap:6px}.medio{padding-inline:2px}}
+.metodo .detalle{flex:1;min-width:0}
+.metodo .medios-nota{margin-top:9px;font-size:12.5px}
 .prueba{display:inline-block;background:#3b2f12;color:#facc15;border-radius:999px;font:600 11px Jost;letter-spacing:.06em;padding:2px 9px;margin-left:6px;vertical-align:2px;text-transform:uppercase}
 #estado-pago{max-width:620px;margin:0 auto;text-align:center}
 #estado-pago .caja{background:var(--ink2);border:1px solid rgba(207,160,63,.3);border-radius:18px;padding:18px 22px;margin:18px 0;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;text-align:left}
@@ -177,7 +192,14 @@ input:focus,textarea:focus,button:focus-visible,.diseno:focus-visible{outline:2p
           <fieldset class="metodos oculto" id="metodos">
             <legend>Forma de pago</legend>
             <label class="metodo"><input type="radio" name="metodo" value="sinpe" checked><span><b>SINPE Móvil</b><small>Haces el SINPE, nos envías el comprobante y te enviamos la tarjeta.</small></span></label>
-            <label class="metodo"><input type="radio" name="metodo" value="tarjeta"><span><b>Tarjeta de crédito o débito<span class="prueba oculto" id="metodo-prueba">Modo de prueba</span></b><small>Pago seguro en la página de ONVO Pay. La tarjeta de regalo te llega por correo apenas se confirma el pago.</small></span></label>
+            <label class="metodo"><input type="radio" name="metodo" value="tarjeta" aria-labelledby="metodo-linea" aria-describedby="metodo-linea-info medios-nota"><span class="detalle"><b><span id="metodo-linea">Pago en línea</span><span class="prueba oculto" id="metodo-prueba">Modo de prueba</span></b><small id="metodo-linea-info">Pago seguro en la página de ONVO Pay. La tarjeta de regalo te llega por correo apenas se confirma el pago.</small>
+              <span class="medios" id="medios">
+                <span class="medio ancho"><span class="logos"><span class="logo"><img src="/img/pagos/visa.webp" alt="Visa" width="240" height="78"></span><span class="logo"><img src="/img/pagos/mastercard.svg" alt="Mastercard" width="999" height="776"></span><span class="logo"><img class="amex" src="/img/pagos/amex.svg" alt="American Express" width="45" height="45"></span></span>Tarjetas de crédito y débito</span>
+                <span class="medio"><span class="logo marca-oficial"><img class="gpay" src="/img/pagos/google-pay.svg" alt="" width="1094" height="742"></span>Google Pay</span>
+                <span class="medio"><span class="logo marca-oficial"><img src="/img/pagos/apple-pay.svg" alt="" width="166" height="106"></span>Apple Pay</span>
+                <span class="medio"><span class="logo"><img src="/img/pagos/credix.webp" alt="" width="320" height="90"></span>Credix</span>
+              </span>
+              <small class="medios-nota" id="medios-nota">La disponibilidad de cada método depende de tu dispositivo y de tu tarjeta. Verás las opciones disponibles para ti en la página de pago.</small></span></label>
           </fieldset>
           <button type="submit" class="btn btn-oro" id="enviar" style="margin-top:14px">Continuar al pago</button>
           <p class="error" id="error" role="alert"></p>

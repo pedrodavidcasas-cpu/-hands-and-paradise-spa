@@ -103,6 +103,21 @@ export function urlCheckoutValida(url) {
   } catch { return false; }
 }
 
+// ---------- nombres de los eventos ----------
+// ONVO documenta dos formatos: el firmado (payment_intent.succeeded) y el anterior, con guiones
+// (payment-intent.succeeded). Equivalencias: https://docs.onvopay.com/webhooks/upgrade
+// Todo el sitio trabaja con el nombre firmado; esto traduce cualquiera de los dos.
+// Solo cambia el NOMBRE: la firma, el modo y la cuenta se comprueban igual y antes de llegar aquí.
+const EVENTOS_RENOMBRADOS = {
+  'payment_intent.deferred': 'payment_intent.processing',
+  'subscription.renewal.succeeded': 'subscription_renewal.succeeded',
+  'subscription.renewal.failed': 'subscription_renewal.failed',
+};
+export function nombreEvento(tipo) {
+  const t = String(tipo || '').trim().toLowerCase().replace(/-/g, '_');
+  return Object.hasOwn(EVENTOS_RENOMBRADOS, t) ? EVENTOS_RENOMBRADOS[t] : t;
+}
+
 // ---------- verificación de la firma del webhook ----------
 // Cabecera:  X-Onvo-Signature: t=<segundos unix>,v1=<hex>[,v1=<hex>]
 // Firma:     HMAC-SHA256(secreto, `${t}.` + cuerpo crudo), en hexadecimal.

@@ -100,6 +100,28 @@ test('en Preview sin base separada, el pago con tarjeta queda apagado', async ()
   assert.equal(ver({ VERCEL_ENV: 'preview', PREVIEW_KV_REST_API_URL: 'https://pruebas.upstash.io', PREVIEW_KV_REST_API_TOKEN: 't2' }), 'true');
 });
 
+test('nombres de evento: los dos formatos documentados por ONVO dan el mismo nombre', async () => {
+  const { nombreEvento } = await import('../api/_lib/pagos/onvo.mjs');
+  // Tabla de https://docs.onvopay.com/webhooks/upgrade
+  const tabla = {
+    'payment-intent.succeeded': 'payment_intent.succeeded',
+    'payment-intent.failed': 'payment_intent.failed',
+    'payment-intent.deferred': 'payment_intent.processing',
+    'subscription.renewal.succeeded': 'subscription_renewal.succeeded',
+    'subscription.renewal.failed': 'subscription_renewal.failed',
+    'subscription-schedule.phase-transitioned': 'subscription_schedule.phase_transitioned',
+    'subscription-schedule.transition-failed': 'subscription_schedule.transition_failed',
+    'checkout-session.succeeded': 'checkout_session.succeeded',
+    'mobile-transfer.received': 'mobile_transfer.received',
+  };
+  for (const [viejo, nuevo] of Object.entries(tabla)) {
+    assert.equal(nombreEvento(viejo), nuevo);
+    assert.equal(nombreEvento(nuevo), nuevo, 'el nombre firmado no cambia');
+  }
+  for (const t of ['payment_intent.canceled', 'refund.created', 'refund.succeeded', 'refund.failed', 'dispute.created', 'dispute.updated', 'dispute.closed', 'webhook_endpoint.test']) assert.equal(nombreEvento(t), t);
+  for (const raro of [undefined, null, '', 'constructor', '__proto__']) assert.equal(typeof nombreEvento(raro), 'string');
+});
+
 test('solo se redirige a páginas de pago de ONVO', () => {
   assert.equal(urlCheckoutValida('https://checkout.onvopay.com/pay/abc'), true);
   assert.equal(urlCheckoutValida('http://checkout.onvopay.com/pay/abc'), false);
