@@ -3,23 +3,24 @@
 // GET  /api/certificados/admin?pdf=<id>     → PDF de un pedido pagado (para ver o reimprimir)
 // POST /api/certificados/admin {accion, id|codigo}
 //      accion: confirmar | cancelar | reenviar | canjear | consultar | conciliar | autorizar_canje | reprocesar_evento
-import { listar, obtener, idPorCodigo, claveCrear, claveBorrar } from '../_lib/almacen.mjs';
-import { confirmarPago, cancelar, autorizarCanje, enviarTarjeta, datosTarjeta, ErrorPedido } from '../_lib/pedidos.mjs';
+import { listar, obtener, claveCrear, claveBorrar } from '../_lib/almacen.mjs';
+import { confirmarPago, cancelar, autorizarCanje, enviarTarjeta, datosTarjeta, ErrorPedido, ErrorVerificacion } from '../_lib/pedidos.mjs';
 import { generarPdf } from '../_lib/pdf.mjs';
 import { json, leerJson, verificarClave, respuestaAlmacen } from '../_lib/http.mjs';
 import { MODO_ALMACEN, NOMBRE_ALMACEN, ALMACEN_PREVIEW } from '../_lib/almacen.mjs';
 import { MODO_CORREO } from '../_lib/correo.mjs';
 import { ErrorOnvo } from '../_lib/pagos/onvo.mjs';
 import { indicadorPago, indicadorTarjeta } from '../_lib/pagos/indicador.mjs';
-import { validez } from '../_lib/pagos/validez.mjs';
-import { conciliarPedido, canjearVerificado, certificadoRetenido, estadoVisible, alertas, listarEventos, reprocesarEvento, configuracion } from '../_lib/pagos-tarjetas.mjs';
+import { validez, movimientos } from '../_lib/pagos/validez.mjs';
+import { conciliarPedido, canjearVerificado, consultarCodigo, certificadoRetenido, estadoVisible, alertas, listarEventos, reprocesarEvento, configuracion } from '../_lib/pagos-tarjetas.mjs';
 
 // Pedido tal como lo muestra el panel (con el estado del pago y las alertas ya calculados).
 const vista = (p) => {
   if (!p) return p;
   const q = { ...p, metodo: p.metodo || 'sinpe' };
   const estadoPago = estadoVisible(q);
-  return { ...q, estadoPago, alertas: alertas(q), indicadorPago: indicadorPago(q, estadoPago), indicadorTarjeta: indicadorTarjeta(q), validez: validez(q) };
+  const { reembolsado, monto } = movimientos(q);
+  return { ...q, reembolso: reembolsado ? { reembolsado, monto } : null, estadoPago, alertas: alertas(q), indicadorPago: indicadorPago(q, estadoPago), indicadorTarjeta: indicadorTarjeta(q), validez: validez(q) };
 };
 
 // Una sola acción a la vez por pedido (doble clic, dos pestañas o dos personas en el panel).
@@ -31,7 +32,6 @@ async function conBloqueo(id, fn) {
   if (!(await claveCrear(clave, '1', 60))) throw new Ocupado('Ya hay otra acción en curso para este pedido. Espera unos segundos y vuelve a intentarlo.');
   try { return await fn(); } finally { await claveBorrar(clave).catch(() => {}); }
 }
-const huellaCorreo = (p) => JSON.stringify(p && p.correoTarjeta ? [p.correoTarjeta.envio, p.correoTarjeta.intentos] : null);
 
 export async function GET(req) {
   try { return await ver(req); } catch (e) {
@@ -89,23 +89,21 @@ export async function POST(req) {
       });
       case 'conciliar': return await conBloqueo(b.id, async () => {
         // Pregunta a ONVO por el pago de este pedido; si está pagado y verificado, emite la tarjeta (una sola vez).
-        // Nunca crea cobros ni enlaces de pago nuevos; si ya estaba pagado no crea otro código ni otro envío.
-        const antes = await obtener(b.id);
-        if (!antes) throw new ErrorPedido('Ese pedido no existe.');
-        const r = await conciliarPedido(b.id);
-        return json({ pedido: vista(r.pedido), resultado: r.resultado, correoReintentado: r.resultado === 'ya_pagado' && huellaCorreo(antes) !== huellaCorreo(r.pedido) });
+        // Si ya estaba pagado, pone al día reembolsos y disputas: no crea cobros, códigos ni envía correos.
+        if (!(await obtener(b.id))) throw new ErrorPedido('Ese pedido no existe.');
+        const r = await conciliarPedido(b.id, { sinCorreo: true });
+        return json({ pedido: vista(r.pedido), resultado: r.resultado });
       });
       case 'reprocesar_evento':
         return json({ resultado: await reprocesarEvento(String(b.evento || '')) });
       case 'consultar': {
-        const id = await idPorCodigo(String(b.codigo || '').trim().toUpperCase());
-        const p = id && (await obtener(id));
-        if (!p) throw new ErrorPedido('Ese código no existe.');
-        return json({ pedido: vista(p) });
+        const r = await consultarCodigo(b.codigo);
+        return json({ pedido: vista(r.pedido), verificado: r.verificado });
       }
       default: return json({ error: 'Acción desconocida.' }, 400);
     }
   } catch (e) {
+    if (e instanceof ErrorVerificacion) return json({ error: e.message, reintentar: true }, 503);
     if (e instanceof ErrorPedido) return json({ error: e.message }, 400);
     const bloqueada = respuestaAlmacen(e);
     if (bloqueada) return bloqueada;

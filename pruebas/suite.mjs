@@ -591,6 +591,38 @@ export function suite({ almacen }) {
     assert.ok(pagos.alertas(await db.obtener(id)).some((a) => a.includes('Reembolso fallido')));
   });
 
+  // Caso real de Sandbox (22/12/2026): pago de ₡39.500 y reembolso de ₡19.750 con refund.created + refund.succeeded.
+  // Montos reales; sobre y campos según la documentación de ONVO; ids inventados.
+  test('Sandbox: reembolso parcial de ₡19.750 con los avisos pendientes de entrega; se consulta y luego llegan', async () => {
+    const { d } = await iniciar(entrada({ servicios: [{ id: 'relajante-80', cantidad: 1 }] }));
+    const { id, pago } = await pedidoDeRef(d.ref);
+    const s = pago.intentos.at(-1).sesionId, pi = sim.onvo.pagar(s);
+    await webhook(sesionExitosa(s, pi));
+    const PAGO = pi.amount, PARTE = 1975000;
+    assert.equal(PAGO, 3950000);
+    const { codigo } = await db.obtener(id);
+    const panel = (cuerpo) => llamar(rutaAdmin, { cuerpo, cabeceras: { 'x-clave': 'clave-de-prueba-123' } });
+    const nivel = async () => (await panel({ accion: 'consultar', codigo })).d.pedido.validez.nivel;
+    assert.equal(await nivel(), 'activa');
+    const n = sim.correo.enviados.length;
+    Object.assign(sim.onvo.intentos.get(pi.id), { status: 'partially_refunded', receivedAmount: PAGO - PARTE, updatedAt: new Date(Date.now() + 5000).toISOString() });
+    const r = await panel({ accion: 'conciliar', id });
+    assert.equal(r.d.pedido.estadoPago, 'reembolso_parcial');
+    assert.equal(r.d.pedido.indicadorTarjeta.texto, 'Suspendida');
+    assert.equal(r.d.pedido.reembolso.reembolsado, PARTE);
+    const reemb = (type, status, updatedAt) => evento(type, { object: 'refund', id: 'clref_sandbox', amount: PARTE, currency: 'CRC', status, type: 'partial', reason: 'requested_by_customer',
+      paymentIntentId: pi.id, chargeId: 'clch_sandbox', createdAt: '2026-12-22T19:00:00.000Z', updatedAt });
+    const creado = reemb('refund.created', 'pending', '2026-12-22T19:00:00.000Z'), hecho = reemb('refund.succeeded', 'succeeded', '2026-12-22T19:00:05.000Z');
+    for (const e of [hecho, creado, hecho, creado]) assert.equal((await webhook(e)).status, 200);
+    const p = (await panel({ accion: 'conciliar', id })).d.pedido;
+    assert.equal(p.reembolso.reembolsado, PARTE, 'aviso + consulta no se suman');
+    assert.equal(Object.keys(p.reembolsos).length, 1);
+    assert.equal(p.codigo, codigo);
+    assert.equal(sim.correo.enviados.length, n);
+    const canje = await panel({ accion: 'canjear', codigo });
+    assert.equal(canje.status, 400); assert.match(canje.d.error, /SUSPENDIDO: hubo un reembolso parcial/);
+  });
+
   test('disputas: abierta → alerta; cerrada ganada → vuelve a pagado', async () => {
     const { id, s, pi } = await pedidoPagado();
     await webhook(sesionExitosa(s, pi));
@@ -684,7 +716,6 @@ export function suite({ almacen }) {
       const r = await admin({ accion: 'conciliar', id });
       assert.equal(r.status, 200);
       assert.equal(r.d.resultado, 'ya_pagado');
-      assert.equal(r.d.correoReintentado, false);
       assert.equal(r.d.pedido.codigo, antes.codigo, 'mismo código');
       assert.equal(r.d.pedido.estadoPago, 'pagado', 'la respuesta trae el estado listo para pintar');
       assert.deepEqual(r.d.pedido.alertas, []);

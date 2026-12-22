@@ -8,6 +8,7 @@ export function crearSimuladores({ modo = 'test' } = {}) {
   const onvo = {
     sesiones: new Map(),
     intentos: new Map(),
+    reembolsos: new Map(),
     creaciones: [], // cuerpos recibidos en POST one-time-link
     fallarCreacion: null, // 'red' | 500 | 400
     llamadas: 0,
@@ -44,6 +45,11 @@ export function crearSimuladores({ modo = 'test' } = {}) {
     if (init.method === 'GET' && m) {
       const pi = onvo.intentos.get(decodeURIComponent(m[1]));
       return pi ? respOnvo(200, pi) : respOnvo(404, { message: 'Not found' });
+    }
+    m = ruta.match(/^\/v1\/refunds\/([^/]+)$/);
+    if (init.method === 'GET' && m) {
+      const r = onvo.reembolsos.get(decodeURIComponent(m[1]));
+      return r ? respOnvo(200, r) : respOnvo(404, { message: 'Not found' });
     }
     return respOnvo(404, { message: 'ruta simulada inexistente ' + ruta });
   }

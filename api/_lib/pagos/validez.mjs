@@ -3,7 +3,8 @@
 // orden lleguen los avisos de ONVO, y un cambio de resolución se refleja solo, sin tocar el historial.
 //
 //   Reembolso total confirmado, o disputa perdida ......... bloqueada
-//   Disputa abierta, o reembolso en trámite ............... suspendida (se resuelve sola)
+//   Disputa abierta, reembolso en trámite, o ONVO ya no
+//   muestra el pago como confirmado ....................... suspendida (se resuelve sola)
 //   Reembolso parcial ..................................... suspendida hasta la revisión del spa
 //   Disputa ganada y el pedido tiene otras incidencias .... suspendida hasta la revisión del spa
 //   Disputa ganada sin nada más ........................... activa otra vez
@@ -20,12 +21,18 @@ const delPago = (p, objetos) => Object.values(objetos || {})
 export function movimientos(p) {
   const reembolsos = delPago(p, p.reembolsos);
   const disputas = delPago(p, p.disputas);
-  const reembolsado = reembolsos.filter((r) => r.status === 'succeeded').reduce((t, r) => t + (Number(r.amount) || 0), 0);
+  // Dos fuentes del MISMO dinero: la suma de los avisos y lo que dijo ONVO al consultarle. Se toma la
+  // mayor, nunca se suman: así no se cuenta dos veces y tampoco se pierde un aviso que no llegó.
+  const avisado = reembolsos.filter((r) => r.status === 'succeeded').reduce((t, r) => t + (Number(r.amount) || 0), 0);
+  const reembolsado = Math.max(avisado, Number(p.pago?.reembolsadoOnvo) || 0);
   const monto = p.pago?.monto || (p.total ? aMenores(p.total) : 0);
   const total = (reembolsado > 0 && reembolsado >= monto) || p.pago?.estadoOnvo === 'refunded';
   return {
     reembolsado,
+    monto,
     total,
+    // Estado inesperado de un pago que ya estaba confirmado (p. ej. uno nuevo de ONVO): no se da por bueno.
+    dudoso: !!p.pago?.estadoOnvo && !['succeeded', 'refunded', 'partially_refunded'].includes(p.pago.estadoOnvo),
     parcial: !total && (reembolsado > 0 || p.pago?.estadoOnvo === 'partially_refunded'),
     enTramite: reembolsos.some((r) => !['succeeded', 'failed'].includes(r.status)),
     abierta: disputas.some((d) => !['won', 'lost'].includes(d.status)), // un estado desconocido cuenta como abierta
@@ -46,6 +53,7 @@ export function validez(p, ahora = Date.now()) {
     : m.perdida ? 'se perdió una disputa de este pago'
     : m.abierta ? 'hay una disputa abierta de este pago'
     : m.enTramite ? 'hay un reembolso en trámite'
+    : m.dudoso ? `ONVO ya no muestra el pago como confirmado (${p.pago.estadoOnvo})`
     : m.parcial ? 'hubo un reembolso parcial'
     : m.ganada && (p.incidencias || []).length ? 'la disputa se ganó, pero el pedido tiene otras incidencias'
     : null;
@@ -53,7 +61,7 @@ export function validez(p, ahora = Date.now()) {
   if (p.estado === 'canjeado') return r('usada', problema);
   if (p.estado !== 'pagado') return r('no_emitida');
   if (m.total || m.perdida) return r('bloqueada', problema);
-  if (m.abierta || m.enTramite) return r('suspendida', problema);
+  if (m.abierta || m.enTramite || m.dudoso) return r('suspendida', problema);
   if (problema && p.revisionCanje?.huella !== huella) return r('suspendida', problema, true);
   if (p.vence && p.vence < hoyCR(ahora)) return r('vencida');
   return r('activa');

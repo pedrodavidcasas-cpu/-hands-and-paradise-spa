@@ -95,6 +95,9 @@ export const obtenerSesion = (cfg, id) => llamar(cfg, 'GET', '/v1/checkout/sessi
 // GET /v1/payment-intents/:id
 export const obtenerIntento = (cfg, id) => llamar(cfg, 'GET', '/v1/payment-intents/' + idSeguro(id));
 
+// GET /v1/refunds/:id   (ONVO no ofrece listar los reembolsos de un pago ni consultar disputas)
+export const obtenerReembolso = (cfg, id) => llamar(cfg, 'GET', '/v1/refunds/' + idSeguro(id));
+
 // Solo se redirige al cliente a páginas de pago de ONVO (https y dominio onvopay.com).
 export function urlCheckoutValida(url) {
   try {

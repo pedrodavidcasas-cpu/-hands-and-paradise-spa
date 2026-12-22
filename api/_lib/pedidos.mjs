@@ -42,6 +42,8 @@ export function franjaPrueba(original, redirigido) {
 const monto = (n, idioma) => (idioma === 'en' ? colones(n).replace(/\./g, ',') : colones(n));
 
 export class ErrorPedido extends Error {}
+export class ErrorVerificacion extends ErrorPedido {} // no se pudo preguntar a ONVO: hay que reintentar
+export const AVISO_SIN_VERIFICAR = 'No pudimos verificar el pago con ONVO en este momento, así que esta tarjeta NO se puede usar todavía. No se cambió nada: espera un minuto y vuelve a intentarlo.';
 
 const ERR = {
   es: {
@@ -253,16 +255,20 @@ export async function enviarTarjeta(p, { nuevoEnvio = false } = {}) {
   await registrar({ estado: 'enviado', enviadoEn: new Date().toISOString(), error: null });
 }
 
-export async function canjear(codigo) {
+// verificado: el pago en línea se acaba de comprobar con ONVO (lo hace canjearVerificado). Sin eso, una
+// tarjeta comprada en línea no se canjea. Las de SINPE no dependen de ONVO.
+export async function canjear(codigo, { verificado = false } = {}) {
   const id = await db.idPorCodigo(String(codigo || '').trim().toUpperCase());
   const p = id && (await db.obtener(id));
   if (!p) throw new ErrorPedido('Ese código no existe.');
   if (p.codigo !== String(codigo || '').trim().toUpperCase()) throw new ErrorPedido('Ese código no existe.');
-  if (p.modo === 'test') throw new ErrorPedido('Este código es de una compra de PRUEBA: no es válido.');
   // La comprobación va DENTRO del cambio atómico: si un reembolso o una disputa entra en el mismo
   // instante, el pedido se vuelve a leer y se comprueba otra vez antes de marcarlo como usado.
   const r = await db.modificar(id, (x) => {
     comprobarCanje(x);
+    // Después de las reglas, para que en Sandbox también se vea si la tarjeta está suspendida o bloqueada.
+    if (x.modo === 'test') throw new ErrorPedido('Este código es de una compra de PRUEBA: no es válido.');
+    if (x.metodo === 'tarjeta' && !verificado) throw new ErrorVerificacion(AVISO_SIN_VERIFICAR);
     return { ...x, estado: 'canjeado', canjeadoEn: new Date().toISOString() };
   });
   if (!r) throw new ErrorPedido('Ese código no existe.');

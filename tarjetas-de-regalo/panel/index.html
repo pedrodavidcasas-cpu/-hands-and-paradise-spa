@@ -116,7 +116,7 @@ select{background:var(--ink);border:1px solid rgba(207,160,63,.35);border-radius
         <h2 style="margin:0">Pedidos</h2>
         <div class="fila">
           <button class="b-gris" data-f="pendiente" aria-pressed="true">Por confirmar</button>
-          <button class="b-gris" data-f="pagado">Activas</button>
+          <button class="b-gris" data-f="pagado">Emitidas</button>
           <button class="b-gris" data-f="canjeado">Usadas</button>
           <button class="b-gris" data-f="todos">Todos</button>
         </div>
@@ -228,7 +228,7 @@ function pintar() {
     && (!$('f-alertas').checked || (p.alertas && p.alertas.length)));
   const cuenta = (e) => pedidos.filter((p) => p.estado === e).length;
   document.querySelector('[data-f=pendiente]').textContent = `Por confirmar (${cuenta('pendiente')})`;
-  document.querySelector('[data-f=pagado]').textContent = `Activas (${cuenta('pagado')})`;
+  document.querySelector('[data-f=pagado]').textContent = `Emitidas (${cuenta('pagado')})`;
   if (!lista.length) { $('lista').innerHTML = '<p class="vacio">No hay pedidos aquí.</p>'; return; }
   $('lista').innerHTML = lista.map((p) => `
     <article class="pedido${ocupados.has(p.id) ? ' ocupado' : ''}" data-id="${p.id}" aria-busy="${ocupados.has(p.id)}">
@@ -246,6 +246,7 @@ function pintar() {
         <br>Pedido creado: ${fecha(p.creado)}
         ${p.metodo === 'tarjeta' && p.pago ? `<br>ONVO: ${p.pago.paymentIntentId ? `pago <b>${esc(p.pago.paymentIntentId)}</b>` : 'sin pago registrado'} · ${(p.pago.intentos || []).length} intento${(p.pago.intentos || []).length === 1 ? '' : 's'} de pago${p.pago.ultimoError && p.estadoPago !== 'fallido' ? ` · Último error: ${esc(p.pago.ultimoError)}` : ''}` : ''}
         ${p.correoTarjeta ? `<br>Correo de la tarjeta: <b>${NOMBRE_CORREO[p.correoTarjeta.estado] || esc(p.correoTarjeta.estado)}</b>${p.correoTarjeta.enviadoEn ? ' · ' + fecha(p.correoTarjeta.enviadoEn) : ''}${p.correoTarjeta.error ? ' · ' + esc(p.correoTarjeta.error) : ''}` : ''}
+        ${p.reembolso ? `<br>Total reembolsado: <b>${colones(p.reembolso.reembolsado / 100)}</b> de ${colones(p.reembolso.monto / 100)}` : ''}
         ${Object.values(p.reembolsos || {}).map((r) => `<br>Reembolso ${esc(r.id)}: ${colones((r.amount || 0) / 100)} · ${esc(r.status)}`).join('')}
         ${Object.values(p.disputas || {}).map((d) => `<br>Disputa ${esc(d.id)}: ${colones((d.amount || 0) / 100)} · ${esc(d.status)}${d.reason ? ' · ' + esc(d.reason) : ''}`).join('')}
       </div>
@@ -316,14 +317,14 @@ function boton(p, accion, clase, texto, visible) {
 // Mensaje del resultado de «Verificar pago con ONVO», según lo que respondió el servidor.
 function mensajeConciliar(d) {
   const p = d.pedido, c = p.correoTarjeta || {};
-  const correo = { enviado: 'y enviada por correo', omitido_prueba: '(correo NO enviado: falta ONVO_CORREO_PRUEBAS en este entorno)', pendiente: 'pero el correo sigue pendiente; se reintentará solo', fallido: 'pero el correo FALLÓ: usa «Reenviar correo»', revisar: 'pero el correo quedó INCIERTO: revisa antes de reenviar' }[c.estado] || '';
+  const correo = { enviado: 'y enviada por correo', omitido_prueba: '(correo NO enviado: falta ONVO_CORREO_PRUEBAS en este entorno)', pendiente: 'pero el correo sigue pendiente: si no llega en unos minutos, usa «Reenviar correo»', fallido: 'pero el correo FALLÓ: usa «Reenviar correo»', revisar: 'pero el correo quedó INCIERTO: revisa antes de reenviar' }[c.estado] || '';
   const correoOk = !c.estado || c.estado === 'enviado' || c.estado === 'omitido_prueba';
   if (d.resultado === 'emitida') return { tipo: correoOk ? 'ok' : 'info', texto: `ONVO confirmó el pago de ${colones(p.total)}. Tarjeta ${p.codigo} creada ${correo}.` };
   if (d.resultado === 'ya_pagado' && ['reembolsado', 'reembolso_parcial', 'en_disputa'].includes(p.estadoPago)) {
-    return { tipo: 'info', texto: `Consulta a ONVO: ${NOMBRE_PAGO[p.estadoPago].toLowerCase()}. Tarjeta ${p.codigo}: ${p.indicadorTarjeta.texto.toLowerCase()}. No se creó otro código ni se envió otro correo.` };
+    return { tipo: 'info', texto: `Consulta a ONVO: ${NOMBRE_PAGO[p.estadoPago].toLowerCase()}${p.reembolso ? ` (${colones(p.reembolso.reembolsado / 100)} de ${colones(p.reembolso.monto / 100)})` : ''}. Tarjeta ${p.codigo}: ${p.indicadorTarjeta.texto.toLowerCase()}. No se creó otro código ni se envió otro correo.` };
   }
   if (d.resultado === 'ya_pagado') {
-    const extra = d.correoReintentado ? ` Se reintentó el correo pendiente: ${NOMBRE_CORREO[c.estado] || c.estado}.` : ' No se creó otro código ni se envió otro correo.';
+    const extra = ' No se creó otro código ni se envió otro correo.';
     const alerta = p.alertas && p.alertas.length ? ' Hay alertas en este pedido: revísalas.' : '';
     return { tipo: alerta || (c.estado && !correoOk) ? 'info' : 'ok', texto: `Consulta a ONVO: el pago sigue confirmado (tarjeta ${p.codigo}).${extra}${alerta}` };
   }
@@ -428,17 +429,18 @@ document.querySelectorAll('[data-f]').forEach((b) => b.addEventListener('click',
   pintar();
 }));
 
-function mostrarCodigo(p) {
+function mostrarCodigo(p, verificado) {
   const v = p.validez || {};
   const retenida = { suspendida: '⛔ SUSPENDIDA, no se puede usar', bloqueada: '⛔ BLOQUEADA, no se puede usar' }[v.nivel];
-  const est = retenida ? `${retenida}: ${esc(v.motivo)}` : { pendiente: 'pago sin confirmar', pagado: '✅ ACTIVA, se puede usar', canjeado: `⛔ YA SE USÓ (${fecha(p.canjeadoEn)})`, cancelado: '⛔ cancelada' }[p.estado];
+  const sinVerificar = verificado === false && '⚠️ NO LA ACEPTES TODAVÍA: no pudimos verificar el pago con ONVO. Espera un minuto y vuelve a consultar';
+  const est = retenida ? `${retenida}: ${esc(v.motivo)}` : sinVerificar ? sinVerificar : { pendiente: 'pago sin confirmar', pagado: '✅ ACTIVA, se puede usar', canjeado: `⛔ YA SE USÓ (${fecha(p.canjeadoEn)})`, cancelado: '⛔ cancelada' }[p.estado];
   const vencida = p.vence && p.vence < new Date(Date.now() - 6 * 3600e3).toISOString().slice(0, 10);
-  $('resultado-codigo').innerHTML = `<b>${p.codigo}</b>: ${p.modo === 'test' ? '⚠️ COMPRA DE PRUEBA, no es válida en el spa' : est}${vencida && p.estado === 'pagado' ? ' · ⚠️ VENCIDA' : ''}<br>
+  $('resultado-codigo').innerHTML = `<b>${p.codigo}</b>: ${p.modo === 'test' ? '⚠️ COMPRA DE PRUEBA, no es válida en el spa · ' : ''}${p.modo === 'test' && est.startsWith('✅') ? 'estado: activa' : est}${vencida && p.estado === 'pagado' ? ' · ⚠️ VENCIDA' : ''}<br>
     ${p.servicios.map((s) => esc(s.nombreEs || s.nombre)).join(' · ')}<br>Para <b>${esc(p.para)}</b> · De <b>${esc(p.de)}</b> · Vence ${dia(p.vence)}`;
 }
 $('consultar').addEventListener('click', (e) => conCarga(e.currentTarget, 'Consultando…', async () => {
   if (!$('codigo').value.trim()) { $('resultado-codigo').textContent = 'Escribe un código.'; return; }
-  try { mostrarCodigo((await api('POST', { accion: 'consultar', codigo: $('codigo').value })).pedido); }
+  try { const d = await api('POST', { accion: 'consultar', codigo: $('codigo').value }); mostrarCodigo(d.pedido, d.verificado); }
   catch (ex) { $('resultado-codigo').textContent = ex.message; }
 }));
 $('f-canje').addEventListener('submit', async (e) => {

@@ -173,12 +173,142 @@ export function suiteCanje({ almacen }) {
     }
   });
 
-  test('si ONVO no responde, el canje decide con lo ya guardado', async () => {
+  // responder: qué hace ONVO mientras dura fn (por defecto, no contesta).
+  async function sinOnvo(fn, responder = () => Promise.reject(new TypeError('fetch failed'))) {
+    const f = globalThis.fetch;
+    globalThis.fetch = (u, i) => (String(u).startsWith('https://api.onvopay.com') ? responder() : f(u, i));
+    try { return await fn(); } finally { globalThis.fetch = f; }
+  }
+
+  test('si ONVO no responde, un certificado pagado en línea no se canjea; al volver ONVO, sí', async () => {
     const bueno = await comprar(), malo = await comprar();
     await avisar(reembolso(malo, 'succeeded'));
-    const f = globalThis.fetch;
-    globalThis.fetch = (u, i) => (String(u).startsWith('https://api.onvopay.com') ? Promise.reject(new TypeError('fetch failed')) : f(u, i));
-    try { await rechazado(malo, /BLOQUEADO/); await canjeado(bueno); } finally { globalThis.fetch = f; }
+    const caidas = [undefined, async () => new Response('{}', { status: 500 }), async () => new Response('{}', { status: 401 }), async () => new Response('{}', { status: 404 }), async () => new Response('{}', { status: 200 }), async () => new Response('<html>', { status: 200 })];
+    for (const caida of caidas) await sinOnvo(async () => {
+      const r = await canjear(bueno);
+      assert.equal(r.status, 503); assert.equal(r.d.reintentar, true); assert.match(r.d.error, /No pudimos verificar.*vuelve a intentarlo/);
+      const c = await enviar('panel', { accion: 'consultar', codigo: bueno.codigo });
+      assert.equal(c.status, 200); assert.equal(c.d.verificado, false, 'el mostrador avisa de que no está comprobado');
+      assert.equal((await db.obtener(bueno.id)).estado, 'pagado');
+    }, caida);
+    await sinOnvo(() => rechazado(malo, /BLOQUEADO/)); // lo ya sabido sigue mandando
+    await assert.rejects(pedidos.canjear(bueno.codigo), /No pudimos verificar/, 'sin comprobar no hay canje, tampoco por dentro');
+    for (const [k, v] of [['ONVO_SECRET_KEY', ''], ['ONVO_MODE', 'test']]) {
+      const antes = process.env[k]; process.env[k] = v;
+      try { assert.equal((await canjear(bueno)).status, 503, 'mal configurado tampoco se puede verificar: ' + k); } finally { process.env[k] = antes; }
+    }
+    await canjeado(bueno);
+  });
+
+  test('ONVO caído no afecta a los certificados pagados por SINPE', async () => {
+    const p = await pedidos.crearPedido({ idioma: 'es', diseno: 'ocasion-especial', servicios: [{ id: 'relajante-80', cantidad: 1 }], para: 'Ana', de: 'Luis', comprador: { nombre: 'Luis', correo: 'l@example.com', telefono: '88888888' } });
+    const { codigo } = await pedidos.confirmarPago(p.id);
+    await sinOnvo(async () => {
+      const c = await enviar('panel', { accion: 'consultar', codigo });
+      assert.equal(c.d.verificado, null); assert.equal(c.d.pedido.validez.nivel, 'activa');
+      await canjeado({ codigo });
+    });
+  });
+
+  // ---------- reconciliación: «Volver a consultar ONVO» con el pago ya confirmado ----------
+  const conciliar = async (c) => { const r = await enviar('panel', { accion: 'conciliar', id: c.id }); assert.equal(r.status, 200, r.d.error); assert.equal(r.d.resultado, 'ya_pagado'); return r.d.pedido; };
+  const enOnvo = (c, status, devuelto) => Object.assign(c.pi, { status, receivedAmount: TOTAL - devuelto, updatedAt: new Date(Date.now() + devuelto).toISOString() });
+  const huellaFija = async (c) => { const p = await db.obtener(c.id); return [p.codigo, p.correoTarjeta, sim.correo.enviados.length, sim.onvo.creaciones.length, p.pago.intentos.length, (p.incidencias || []).length]; };
+
+  test('reconciliar sin ningún aviso: parcial suspende con su monto, total bloquea; ni cobros, ni códigos, ni correos', async () => {
+    const c = await comprar();
+    const antes = await huellaFija(c);
+    enOnvo(c, 'partially_refunded', TOTAL / 2);
+    let p = await conciliar(c);
+    assert.deepEqual(p.reembolso, { reembolsado: TOTAL / 2, monto: TOTAL });
+    assert.equal(p.estadoPago, 'reembolso_parcial'); assert.equal(p.indicadorTarjeta.texto, 'Suspendida'); assert.equal(p.validez.revisable, true);
+    await conciliar(c);
+    enOnvo(c, 'refunded', TOTAL);
+    p = await conciliar(c);
+    assert.equal(p.estadoPago, 'reembolsado'); assert.equal(p.indicadorTarjeta.texto, 'Bloqueada');
+    assert.deepEqual(await huellaFija(c), antes);
+    await rechazado(c, /BLOQUEADO/);
+  });
+
+  test('reconciliar no reenvía un correo que había fallado', async () => {
+    sim.correo.fallar = true;
+    const c = await comprar();
+    sim.correo.fallar = false;
+    await db.modificar(c.id, (x) => ({ ...x, correoTarjeta: { ...x.correoTarjeta, ultimoIntento: new Date(Date.now() - 3600e3).toISOString() } }));
+    const n = sim.correo.enviados.length;
+    await conciliar(c);
+    assert.equal(sim.correo.enviados.length, n);
+  });
+
+  test('consulta primero y avisos después (tardíos, repetidos y desordenados): no se cuenta dos veces', async () => {
+    const c = await comprar(), A = 1000000, B = 950000;
+    enOnvo(c, 'partially_refunded', A);
+    assert.equal((await conciliar(c)).reembolso.reembolsado, A);
+    const ea = reembolso(c, 'succeeded', { id: 're_a' + c.id, amount: A, m: 2 });
+    await avisar(ea); await avisar(ea); await avisar({ ...ea, id: 'evt_' + randomUUID() });
+    await avisar(reembolso(c, 'pending', { id: 're_a' + c.id, amount: A, m: 1 }));
+    assert.equal((await conciliar(c)).reembolso.reembolsado, A);
+    const { huella } = (await consultar(c)).validez;
+    assert.equal((await autorizar(c, huella)).status, 200);
+    // segundo parcial: primero lo dice la consulta, luego llega el aviso
+    enOnvo(c, 'partially_refunded', A + B);
+    const p = await conciliar(c);
+    assert.equal(p.reembolso.reembolsado, A + B); assert.equal(p.validez.nivel, 'suspendida', 'la autorización anterior ya no vale');
+    await avisar(reembolso(c, 'succeeded', { id: 're_b' + c.id, amount: B, m: 3 }));
+    assert.equal((await conciliar(c)).reembolso.reembolsado, A + B);
+    assert.equal((await consultar(c)).validez.nivel, 'suspendida');
+    // tercero: completa el total
+    enOnvo(c, 'refunded', TOTAL);
+    await avisar(reembolso(c, 'succeeded', { id: 're_c' + c.id, amount: TOTAL - A - B, m: 4 }));
+    assert.equal((await conciliar(c)).reembolso.reembolsado, TOTAL);
+    await rechazado(c, /BLOQUEADO/);
+  });
+
+  test('un aviso que llega tarde no anula la autorización si ya se había revisado ese mismo monto', async () => {
+    const c = await comprar();
+    enOnvo(c, 'partially_refunded', TOTAL / 2);
+    await autorizar(c, (await conciliar(c)).validez.huella);
+    await avisar(reembolso(c, 'succeeded', { amount: TOTAL / 2 }));
+    assert.equal((await consultar(c)).validez.nivel, 'activa');
+    await canjeado(c);
+  });
+
+  test('ONVO ya descontó el dinero pero el estado sigue «succeeded»: también se suspende', async () => {
+    const c = await comprar();
+    enOnvo(c, 'succeeded', TOTAL / 2);
+    await rechazado(c, /SUSPENDIDO: hubo un reembolso parcial/);
+    assert.equal((await db.obtener(c.id)).incidencias, undefined, 'no es un cobro equivocado');
+  });
+
+  test('reembolso en trámite cuyo aviso final se perdió: se consulta por su id (completado, fallido o no encontrado)', async () => {
+    for (const [status, nivel] of [['succeeded', 'suspendida'], ['failed', 'activa'], [null, 'suspendida']]) {
+      const c = await comprar(), id = 're_' + c.id;
+      await avisar(reembolso(c, 'pending', { amount: TOTAL / 2 }));
+      if (status) sim.onvo.reembolsos.set(id, { id, paymentIntentId: c.pi.id, amount: TOTAL / 2, currency: 'CRC', status, createdAt: min(0), updatedAt: min(9) });
+      const p = await conciliar(c);
+      assert.equal(p.reembolsos[id].status, status || 'pending'); assert.equal(p.validez.nivel, nivel);
+    }
+  });
+
+  test('reconciliar aplica un aviso de disputa o reembolso que se recibió pero no se llegó a procesar', async () => {
+    for (const hacer of [(c) => disputa(c, 'lost'), (c) => reembolso(c, 'succeeded')]) {
+      const c = await comprar(), otro = await comprar();
+      const evt = hacer(c);
+      await pagos.registrarEvento(evt); // guardado, y ahí se cortó
+      assert.equal((await conciliar(otro)).validez.nivel, 'activa', 'no afecta a otro pedido');
+      assert.equal((await conciliar(c)).validez.nivel, 'bloqueada');
+      assert.equal((await avisar(evt)).duplicado, true);
+    }
+  });
+
+  test('un estado de pago desconocido suspende, y una respuesta más vieja no pisa la nueva', async () => {
+    const c = await comprar();
+    Object.assign(c.pi, { status: 'disputed', updatedAt: new Date(Date.now() + 60000).toISOString() });
+    await rechazado(c, /SUSPENDIDO: ONVO ya no muestra el pago como confirmado/);
+    Object.assign(c.pi, { status: 'succeeded', updatedAt: min(0) });
+    await rechazado(c, /SUSPENDIDO/);
+    c.pi.updatedAt = new Date(Date.now() + 120000).toISOString();
+    await canjeado(c);
   });
 
   test('devolver un cobro duplicado no invalida el certificado pagado con el otro cobro', async () => {

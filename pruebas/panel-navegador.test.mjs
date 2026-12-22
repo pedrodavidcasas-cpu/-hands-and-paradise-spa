@@ -211,6 +211,36 @@ test('panel (navegador): «Reenviar correo», «Cancelar pedido» y «Actualizar
   await hasta(`document.getElementById('msg').textContent === 'Lista actualizada.'`);
 });
 
+test('panel (navegador): reembolso parcial sin aviso → «Volver a consultar ONVO» lo muestra y suspende; con ONVO caído el mostrador no la da por buena', { skip: omitir }, async () => {
+  const { conciliarPedido } = await import('../api/_lib/pagos-tarjetas.mjs');
+  const id = await nuevoPedido({ pagado: true });
+  await conciliarPedido(id);
+  const p = await db.obtener(id);
+  const correos = sim.correo.enviados.length, creaciones = sim.onvo.creaciones.length;
+  await entrarAlPanel();
+  assert.equal((await vista(id, 'conciliar')).tarjeta.texto, 'Activa', 'sin aviso ni consulta, el panel aún no lo sabe');
+  const consultarCodigo = () => js(`document.getElementById('resultado-codigo').textContent = ''; document.getElementById('codigo').value = '${p.codigo}'; document.getElementById('consultar').click(); 1`);
+  onvoCaido = true;
+  try {
+    await consultarCodigo();
+    await hasta(`/NO LA ACEPTES TODAVÍA: no pudimos verificar el pago con ONVO/.test(document.getElementById('resultado-codigo').textContent)`);
+  } finally { onvoCaido = false; }
+  Object.assign(sim.onvo.intentos.get(p.pago.paymentIntentId), { status: 'partially_refunded', receivedAmount: 1975000, updatedAt: new Date(Date.now() + 5000).toISOString() });
+  await pulsar(id, 'conciliar');
+  await termino(id, 'conciliar');
+  const v = await vista(id, 'conciliar');
+  assert.match(v.aviso.texto, /reembolso parcial \(₡19\.750 de ₡39\.500\)\. Tarjeta PRUEBA-\w+: suspendida/);
+  assert.equal(v.chipPago, 'Reembolso parcial');
+  assert.equal(v.tarjeta.texto, 'Suspendida');
+  assert.ok(v.botones.some((b) => b.startsWith('conciliar')), 'se puede volver a consultar');
+  assert.ok(await js(`/Total reembolsado: ₡19\.750 de ₡39\.500/.test(document.querySelector('[data-id="${id}"]').textContent)`));
+  await consultarCodigo();
+  await hasta(`/COMPRA DE PRUEBA.*SUSPENDIDA, no se puede usar: hubo un reembolso parcial/.test(document.getElementById('resultado-codigo').textContent)`);
+  assert.equal((await db.obtener(id)).codigo, p.codigo);
+  assert.equal(sim.correo.enviados.length, correos);
+  assert.equal(sim.onvo.creaciones.length, creaciones);
+});
+
 test('panel (navegador): colores por estado; reembolso, disputa y revisión no se ven como pago limpio; SINPE intacto', { skip: omitir }, async () => {
   const { conciliarPedido } = await import('../api/_lib/pagos-tarjetas.mjs');
   const pagadoCon = async (cambio) => { const id = await nuevoPedido({ pagado: true }); await conciliarPedido(id); await db.modificar(id, (x) => ({ ...cambio(x), ...x, ...cambio(x) })); return id; };
