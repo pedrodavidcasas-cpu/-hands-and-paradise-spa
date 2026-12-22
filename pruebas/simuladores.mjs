@@ -77,7 +77,7 @@ export function crearSimuladores({ modo = 'test' } = {}) {
     const idCorreo = rid('em_');
     if (clave) correo.claves.set(clave, { cuerpo: init.body, id: idCorreo });
     const b = JSON.parse(init.body);
-    correo.enviados.push({ para: b.to[0], asunto: b.subject, adjuntos: (b.attachments || []).map((a) => a.filename), clave });
+    correo.enviados.push({ para: b.to[0], asunto: b.subject, adjuntos: (b.attachments || []).map((a) => a.filename), pdfs: (b.attachments || []).map((a) => a.content), html: b.html, clave });
     return new Response(JSON.stringify({ id: idCorreo }), { status: 200 });
   }
 

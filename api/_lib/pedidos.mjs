@@ -17,6 +17,26 @@ const aleatorio = (n) => Array.from({ length: n }, () => LETRAS[randomInt(LETRAS
 const limpiar = (v, max) => String(v ?? '').replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 const correoValido = (c) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(c) && c.length <= 120;
 
+// ---------- Correos de las compras de PRUEBA (Sandbox de ONVO) ----------
+// ONVO_CORREO_PRUEBAS: buzón de pruebas (obligatorio para enviar algo; recibe también el aviso al spa).
+// ONVO_CORREOS_PRUEBAS_PERMITIDOS: lista opcional (separada por comas) de direcciones que SÍ reciben
+// su propio correo en compras de prueba; cualquier otra se redirige al buzón de pruebas.
+// Solo se aplica a pedidos de modo test (que además no existen en producción); en live no se usa.
+export function destinosPrueba(env = process.env) {
+  const principal = (env.ONVO_CORREO_PRUEBAS || '').trim();
+  const permitidos = new Set(String(env.ONVO_CORREOS_PRUEBAS_PERMITIDOS || '').split(/[\s,;]+/).map((c) => c.trim().toLowerCase()).filter(correoValido));
+  return { principal: correoValido(principal) ? principal : '', permitidos };
+}
+export function dirigirPrueba(correo, destinos = destinosPrueba()) {
+  const c = String(correo || '').trim();
+  if (destinos.permitidos.has(c.toLowerCase())) return { para: c, redirigido: false };
+  return { para: destinos.principal, redirigido: true };
+}
+// Franja que identifica los correos de prueba (además del asunto y de la marca de agua del PDF).
+export function franjaPrueba(original, redirigido) {
+  return `<div style="margin:0 0 16px;padding:10px 14px;border:2px dashed #b42318;border-radius:8px;background:#fff1f0;color:#b42318;font:700 14px/1.45 Arial,sans-serif;text-align:center">PRUEBA - NO VÁLIDA · TEST - NOT VALID<br><span style="font-weight:400;font-size:12.5px">Compra de prueba (Sandbox de ONVO): esta tarjeta no tiene validez en el spa.${redirigido ? `<br>Destinatario original: ${esc(original)} (redirigido al correo de pruebas)` : ''}</span></div>`;
+}
+
 // Montos: ₡64.500 en español, ₡64,500 en inglés (como en cada versión del sitio).
 const monto = (n, idioma) => (idioma === 'en' ? colones(n).replace(/\./g, ',') : colones(n));
 
@@ -182,8 +202,8 @@ export async function confirmarPago(id, confirmadoPor = 'spa') {
 // - Guarda el estado del envío en el pedido (correoTarjeta) sin tocar el pago ni el código.
 // - nuevoEnvio=false (reintentos automáticos) usa la misma clave de idempotencia de Resend:
 //   si un envío anterior sí salió, Resend no lo repite. nuevoEnvio=true (botón «Reenviar») sí reenvía.
-// - Pedidos de PRUEBA (Sandbox): los correos solo van a ONVO_CORREO_PRUEBAS, nunca a clientes;
-//   si no está configurado, no se envía nada.
+// - Pedidos de PRUEBA (Sandbox): los correos van a ONVO_CORREO_PRUEBAS, salvo a las direcciones de
+//   ONVO_CORREOS_PRUEBAS_PERMITIDOS; si ONVO_CORREO_PRUEBAS no está configurado, no se envía nada.
 export async function enviarTarjeta(p, { nuevoEnvio = false } = {}) {
   const T = TEXTOS[p.idioma || 'es'];
   const prev = p.correoTarjeta || {};
@@ -191,7 +211,8 @@ export async function enviarTarjeta(p, { nuevoEnvio = false } = {}) {
   // Cada "envío" (número) tiene su propia clave de idempotencia y su hora de inicio.
   const primerIntento = nuevoEnvio || !prev.primerIntento ? new Date().toISOString() : prev.primerIntento;
   const prueba = p.modo === 'test';
-  const destinoPrueba = (process.env.ONVO_CORREO_PRUEBAS || '').trim();
+  const destinos = destinosPrueba();
+  const destinoPrueba = destinos.principal;
   const registrar = (cambios) =>
     db.modificar(p.id, (x) => ({ ...x, correoTarjeta: { ...(x.correoTarjeta || {}), envio, primerIntento, ...cambios, intentos: ((x.correoTarjeta || {}).intentos || 0) + 1, ultimoIntento: new Date().toISOString() } }));
 
@@ -201,13 +222,20 @@ export async function enviarTarjeta(p, { nuevoEnvio = false } = {}) {
   }
   const pdf = await generarPdf(datosTarjeta(p));
   const adjuntos = [{ nombre: `${T.archivo}-${p.codigo}.pdf`, contenido: pdf }];
-  const dirigir = (correo) => (prueba ? destinoPrueba : correo);
   const asunto = (a) => (prueba ? '[PRUEBA - NO VÁLIDA] ' + a : a);
+  // Devuelve destino y cuerpo; en pruebas añade la franja PRUEBA - NO VÁLIDA (y el destinatario original si se redirigió).
+  const preparar = (correo, html) => {
+    if (!prueba) return { para: correo, html };
+    const d = dirigirPrueba(correo, destinos);
+    return { para: d.para, html: html.replace('<!--contenido-->', franjaPrueba(correo, d.redirigido)) };
+  };
   const envios = [];
   if (p.destinatario.correo) {
-    envios.push(enviarCorreo({ para: dirigir(p.destinatario.correo), asunto: asunto(T.asuntoRegalo(p)), html: correoRegalo(p), adjuntos, responderA: SPA.correo, idempotencia: `tarjeta-${p.id}-${envio}-destinatario` }));
+    const d = preparar(p.destinatario.correo, correoRegalo(p));
+    envios.push(enviarCorreo({ para: d.para, asunto: asunto(T.asuntoRegalo(p)), html: d.html, adjuntos, responderA: SPA.correo, idempotencia: `tarjeta-${p.id}-${envio}-destinatario` }));
   }
-  envios.push(enviarCorreo({ para: dirigir(p.comprador.correo), asunto: asunto(T.asuntoLista(p)), html: correoComprador(p), adjuntos, responderA: SPA.correo, idempotencia: `tarjeta-${p.id}-${envio}-comprador` }));
+  const dc = preparar(p.comprador.correo, correoComprador(p));
+  envios.push(enviarCorreo({ para: dc.para, asunto: asunto(T.asuntoLista(p)), html: dc.html, adjuntos, responderA: SPA.correo, idempotencia: `tarjeta-${p.id}-${envio}-comprador` }));
   const r = await Promise.allSettled(envios);
   const fallos = r.filter((x) => x.status === 'rejected');
   if (fallos.length) {
@@ -304,7 +332,7 @@ const TEXTOS = {
 const marco = (contenido, idioma = 'es') => `<!doctype html><html lang="${idioma}"><body style="margin:0;background:#f6f1e7;font-family:Arial,Helvetica,sans-serif;color:#2b2621">
 <div style="max-width:560px;margin:0 auto;padding:24px 16px">
 <div style="background:#0b0b0a;color:#dcb85f;text-align:center;padding:18px;border-radius:14px 14px 0 0;font:600 20px Georgia,serif;letter-spacing:.5px">Hands &amp; Paradise Spa</div>
-<div style="background:#fff;padding:24px;border-radius:0 0 14px 14px;line-height:1.55;font-size:15px">${contenido}</div>
+<div style="background:#fff;padding:24px;border-radius:0 0 14px 14px;line-height:1.55;font-size:15px"><!--contenido-->${contenido}</div>
 <p style="text-align:center;font-size:12px;color:#8a7f70;margin-top:14px">${esc(TEXTOS[idioma].pie)}<br>WhatsApp +506 6005-1314 · <a href="${SPA.web}${idioma === 'en' ? '/en/' : ''}" style="color:#9c6d22">handsandparadisespa.com</a></p>
 </div></body></html>`;
 
@@ -334,7 +362,7 @@ function correoAvisoSpa(p) {
 
 // Aviso al spa cuando ONVO confirma un pago con tarjeta (siempre en español).
 export function correoAvisoSpaTarjeta(p) {
-  return marco(`<h2 style="margin:0 0 8px;font:600 20px Georgia,serif">${p.modo === 'test' ? '[PRUEBA] ' : ''}Pago con tarjeta recibido · ${p.id}</h2>
+  return marco(`<h2 style="margin:0 0 8px;font:600 20px Georgia,serif">${p.modo === 'test' ? '[PRUEBA - NO VÁLIDA] ' : ''}Pago con tarjeta recibido · ${p.id}</h2>
 <p><b>${colones(p.total)}</b> pagados con tarjeta (ONVO). La tarjeta <b>${esc(p.codigo)}</b> se generó y se envió sola; no hay que confirmar nada.</p>
 <ul style="padding-left:18px">${listaServicios(p, 'nombreEs', 'es')}</ul>
 <p>Para: <b>${esc(p.para)}</b><br>De: <b>${esc(p.de)}</b><br>Diseño: ${esc(disenoPorId(p.diseno)?.nombre)}${p.idioma === 'en' ? ' (tarjeta en inglés)' : ''}</p>

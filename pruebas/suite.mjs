@@ -395,6 +395,103 @@ export function suite({ almacen }) {
     assert.equal((await db.obtener(id)).correoTarjeta.estado, 'enviado');
   });
 
+  // ---------- correos de compras de PRUEBA: lista de destinatarios permitidos ----------
+  async function conPermitidos(lista, fn) {
+    const antes = process.env.ONVO_CORREOS_PRUEBAS_PERMITIDOS;
+    process.env.ONVO_CORREOS_PRUEBAS_PERMITIDOS = lista;
+    try { return await fn(); } finally { if (antes === undefined) delete process.env.ONVO_CORREOS_PRUEBAS_PERMITIDOS; else process.env.ONVO_CORREOS_PRUEBAS_PERMITIDOS = antes; }
+  }
+  const correosDelPedido = (id, desde) => sim.correo.enviados.slice(desde).filter((c) => c.asunto.includes(id) || (c.clave || '').includes(id) || (c.html || '').includes(id));
+
+  test('prueba Sandbox: comprador y beneficiaria permitidos reciben su correo, mismo PDF y código; aviso al administrador; sin duplicados', async () => {
+    await conPermitidos(' Luis@Example.com , ana@example.com ', async () => {
+      const n0 = sim.correo.enviados.length;
+      const { id, s, pi, ref } = await pedidoPagado();
+      // Llega el webhook (dos veces, como reintento de ONVO), el cliente vuelve a la web y el spa consulta en el panel.
+      await webhook(sesionExitosa(s, pi));
+      await webhook(sesionExitosa(s, pi));
+      await webhook(intentoEvt('payment_intent.succeeded', sim.onvo.intentos.get(pi.id)));
+      await pagos.estadoPublico(ref);
+      await admin({ accion: 'conciliar', id });
+      await admin({ accion: 'conciliar', id });
+      const p = await db.obtener(id);
+      assert.match(p.codigo, /^PRUEBA-/);
+      const enviados = sim.correo.enviados.slice(n0);
+      assert.equal(enviados.length, 3, 'exactamente 3 correos: comprador, beneficiaria y administrador');
+      const comprador = enviados.find((c) => c.clave === `tarjeta-${id}-1-comprador`);
+      const beneficiaria = enviados.find((c) => c.clave === `tarjeta-${id}-1-destinatario`);
+      const adminCorreo = enviados.find((c) => c.clave === `aviso-spa-${id}`);
+      assert.equal(comprador.para, 'luis@example.com', 'el comprador permitido recibe SU correo');
+      assert.equal(beneficiaria.para, 'ana@example.com', 'la beneficiaria permitida recibe SU correo');
+      assert.equal(adminCorreo.para, 'pruebas@example.com', 'el aviso de pago va al buzón de pruebas (administrador)');
+      for (const c of [comprador, beneficiaria, adminCorreo]) assert.match(c.asunto, /^\[PRUEBA - NO VÁLIDA\] /);
+      for (const c of [comprador, beneficiaria]) {
+        assert.match(c.html, /PRUEBA - NO VÁLIDA/, 'franja de prueba en el cuerpo');
+        assert.doesNotMatch(c.html, /Destinatario original/, 'no se redirigió');
+        assert.equal(c.adjuntos.length, 1, 'un PDF por correo');
+        assert.ok(c.adjuntos[0].endsWith(`-${p.codigo}.pdf`), 'el PDF lleva el código en el nombre');
+      }
+      assert.equal(comprador.pdfs.length, 1);
+      assert.equal(comprador.pdfs[0], beneficiaria.pdfs[0], 'los dos PDF son idénticos (mismo código)');
+      const { generarPdf } = await import('../api/_lib/pdf.mjs');
+      assert.equal(Buffer.from(await generarPdf(pedidos.datosTarjeta(p))).toString('base64'), comprador.pdfs[0], 'es el PDF de la tarjeta PRUEBA-… de este pedido');
+      assert.equal(adminCorreo.adjuntos.length, 0);
+      assert.match(adminCorreo.html, new RegExp(p.codigo));
+      assert.equal(p.correoTarjeta.estado, 'enviado');
+      assert.equal(p.correoTarjeta.intentos, 1);
+      assert.ok(!sim.correo.enviados.slice(n0 + 3).length, 'ningún correo más');
+    });
+  });
+
+  test('prueba Sandbox: un destinatario fuera de la lista se redirige al buzón de pruebas (con el original indicado)', async () => {
+    await conPermitidos('luis@example.com', async () => {
+      const n0 = sim.correo.enviados.length;
+      const { id, s, pi } = await pedidoPagado();
+      await webhook(sesionExitosa(s, pi));
+      const enviados = sim.correo.enviados.slice(n0);
+      const comprador = enviados.find((c) => c.clave === `tarjeta-${id}-1-comprador`);
+      const beneficiaria = enviados.find((c) => c.clave === `tarjeta-${id}-1-destinatario`);
+      assert.equal(comprador.para, 'luis@example.com');
+      assert.equal(beneficiaria.para, 'pruebas@example.com', 'ana@example.com no está en la lista → buzón de pruebas');
+      assert.match(beneficiaria.html, /Destinatario original: ana@example.com/);
+      assert.ok(!enviados.some((c) => c.para === 'ana@example.com'));
+    });
+    // Sin lista: todo al buzón de pruebas, como antes.
+    const n0 = sim.correo.enviados.length;
+    const { id, s, pi } = await pedidoPagado();
+    await webhook(sesionExitosa(s, pi));
+    const enviados = sim.correo.enviados.slice(n0);
+    assert.equal(enviados.length, 3);
+    assert.ok(enviados.every((c) => c.para === 'pruebas@example.com'), 'sin lista nadie recibe su propio correo');
+    assert.ok(correosDelPedido(id, n0).length === 3);
+  });
+
+  test('prueba Sandbox: sin buzón de pruebas no se envía nada, aunque haya lista de permitidos', async () => {
+    const antes = process.env.ONVO_CORREO_PRUEBAS;
+    delete process.env.ONVO_CORREO_PRUEBAS;
+    try {
+      await conPermitidos('luis@example.com,ana@example.com', async () => {
+        const n0 = sim.correo.enviados.length;
+        const { id, s, pi } = await pedidoPagado();
+        await webhook(sesionExitosa(s, pi));
+        assert.equal(sim.correo.enviados.length, n0);
+        assert.equal((await db.obtener(id)).correoTarjeta.estado, 'omitido_prueba');
+      });
+    } finally { process.env.ONVO_CORREO_PRUEBAS = antes; }
+  });
+
+  test('SINPE (no es prueba): la lista de permitidos no cambia nada y no hay franja de prueba', async () => {
+    await conPermitidos('otra@example.com', async () => {
+      const e = entrada(); delete e.claveIdempotencia;
+      const { d } = await llamar(rutaPedido, { cuerpo: e });
+      const n0 = sim.correo.enviados.length;
+      await pedidos.confirmarPago(d.id);
+      const enviados = sim.correo.enviados.slice(n0);
+      assert.deepEqual(enviados.map((c) => c.para).sort(), ['ana@example.com', 'luis@example.com']);
+      for (const c of enviados) { assert.doesNotMatch(c.html, /PRUEBA/); assert.doesNotMatch(c.asunto, /PRUEBA/); assert.match(c.adjuntos[0], /-HP-/); }
+    });
+  });
+
   test('Resend: 409 por envío en curso queda pendiente; 409 por contenido distinto queda "revisar"', async () => {
     sim.correo.fallar = 'concurrente';
     const { id, s, pi } = await pedidoPagado();

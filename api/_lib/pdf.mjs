@@ -54,7 +54,7 @@ export async function generarPdf(cert) {
   if (cert.prueba) {
     // Compra de PRUEBA (Sandbox de ONVO): marca de agua para que nunca se use como tarjeta real.
     const f = fuentes[Object.keys(fuentes)[0]];
-    page.drawText('PRUEBA · NO VÁLIDA', { x: W * 0.14, y: H * 0.3, size: 58, font: f, color: rgb(0.85, 0.1, 0.1), opacity: 0.55, rotate: degrees(18) });
+    page.drawText('PRUEBA - NO VÁLIDA', { x: W * 0.14, y: H * 0.3, size: 58, font: f, color: rgb(0.85, 0.1, 0.1), opacity: 0.55, rotate: degrees(18) });
   }
   return Buffer.from(await doc.save());
 }

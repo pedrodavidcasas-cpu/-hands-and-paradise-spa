@@ -319,7 +319,7 @@ async function entregar(p) {
   if (!destino) return;
   await enviarCorreo({
     para: destino,
-    asunto: `${prueba ? '[PRUEBA] ' : ''}Pago con tarjeta recibido · ${p.id} · ${colones(p.total)}`,
+    asunto: `${prueba ? '[PRUEBA - NO VÁLIDA] ' : ''}Pago con tarjeta recibido · ${p.id} · ${colones(p.total)}`,
     html: correoAvisoSpaTarjeta(p),
     responderA: p.comprador.correo,
     idempotencia: `aviso-spa-${p.id}`,

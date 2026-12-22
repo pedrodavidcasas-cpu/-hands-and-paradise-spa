@@ -164,3 +164,23 @@ test('indicador de la tarjeta de regalo: separado del pago', () => {
   assert.deepEqual(indicadorTarjeta({ estado: 'canjeado' }, AHORA), { tono: 'azul', texto: 'Usada' });
   assert.equal(indicadorTarjeta({ estado: 'cancelado' }, AHORA).texto, 'No emitida (pedido cancelado)');
 });
+
+// ---------- Destinatarios de las compras de prueba ----------
+import { destinosPrueba, dirigirPrueba, franjaPrueba } from '../api/_lib/pedidos.mjs';
+test('lista de destinatarios de prueba: configurable, sin mayúsculas, ignora entradas inválidas', () => {
+  const d = destinosPrueba({ ONVO_CORREO_PRUEBAS: ' buzon@example.com ', ONVO_CORREOS_PRUEBAS_PERMITIDOS: 'A@example.com, b@example.com;no-es-correo  c@example.org' });
+  assert.equal(d.principal, 'buzon@example.com');
+  assert.deepEqual([...d.permitidos].sort(), ['a@example.com', 'b@example.com', 'c@example.org']);
+  assert.deepEqual(dirigirPrueba('a@EXAMPLE.com', d), { para: 'a@EXAMPLE.com', redirigido: false });
+  assert.deepEqual(dirigirPrueba('cliente@gmail.com', d), { para: 'buzon@example.com', redirigido: true });
+  assert.deepEqual(dirigirPrueba('', d), { para: 'buzon@example.com', redirigido: true });
+  const vacia = destinosPrueba({ ONVO_CORREO_PRUEBAS: 'buzon@example.com' });
+  assert.equal(vacia.permitidos.size, 0);
+  assert.equal(dirigirPrueba('a@example.com', vacia).para, 'buzon@example.com', 'sin lista, todo al buzón');
+  assert.equal(destinosPrueba({}).principal, '');
+});
+test('franja de prueba: identifica PRUEBA - NO VÁLIDA y escapa el destinatario original', () => {
+  assert.match(franjaPrueba('x@example.com', false), /PRUEBA - NO VÁLIDA/);
+  assert.doesNotMatch(franjaPrueba('x@example.com', false), /Destinatario original/);
+  assert.match(franjaPrueba('<x>@example.com', true), /Destinatario original: &lt;x&gt;@example.com/);
+});
