@@ -38,6 +38,19 @@ button:disabled{opacity:.5;cursor:wait}
 .aviso{background:#3b2f12;color:#facc15;border-radius:9px;padding:9px 12px;font-size:13.5px;margin-bottom:14px}
 .vacio{color:var(--suave);text-align:center;padding:20px}
 #login{max-width:380px;margin:12vh auto}
+.chip{display:inline-block;font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 9px;margin-left:6px;vertical-align:2px;letter-spacing:.03em}
+.c-sinpe{background:#1d2a22;color:#86efac}.c-tarjeta{background:#22203a;color:#c4b5fd}.c-prueba{background:#3b2f12;color:#facc15}
+.p-pendiente_pago{background:#3b2f12;color:#facc15}.p-procesando{background:#1b2a3a;color:var(--azul)}.p-pagado{background:#0f3320;color:var(--verde)}
+.p-fallido,.p-cancelado,.p-revision,.p-en_disputa{background:#3a1b1b;color:var(--rojo)}.p-reembolso_parcial,.p-reembolsado{background:#2f2414;color:#fdba74}
+.alertas{background:#3a1b1b;color:#fecaca;border-radius:9px;padding:8px 12px 8px 28px;font-size:13.5px;margin:0 0 10px}
+.alertas li{margin:2px 0}
+div.alertas{padding-left:12px}
+.filtros2{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:-2px 0 12px;font-size:13.5px;color:var(--suave)}
+.filtros2 select,.filtros2 input{padding:6px 8px;font-size:13.5px}
+select{background:var(--ink);border:1px solid rgba(207,160,63,.35);border-radius:9px;color:var(--txt);font:inherit}
+.eventos{font:12.5px/1.5 ui-monospace,Consolas,monospace;color:var(--suave);max-height:320px;overflow:auto}
+.eventos div{padding:4px 0;border-bottom:1px dashed rgba(255,255,255,.07)}
+.ev-error{color:var(--rojo)}.ev-procesado{color:var(--verde)}
 </style>
 </head>
 <body>
@@ -78,7 +91,19 @@ button:disabled{opacity:.5;cursor:wait}
           <button class="b-gris" data-f="todos">Todos</button>
         </div>
       </div>
+      <div class="filtros2">
+        <label>Método <select id="f-metodo"><option value="">Todos</option><option value="sinpe">SINPE Móvil</option><option value="tarjeta">Tarjeta (ONVO)</option></select></label>
+        <label>Estado del pago <select id="f-pago"><option value="">Todos</option><option value="pendiente_pago">Pendiente de pago</option><option value="procesando">Procesando</option><option value="pagado">Pagado</option><option value="fallido">Fallido</option><option value="cancelado">Cancelado</option><option value="revision">En revisión</option><option value="reembolso_parcial">Reembolso parcial</option><option value="reembolsado">Reembolsado</option><option value="en_disputa">En disputa</option></select></label>
+        <label>Desde <input type="date" id="f-desde"></label>
+        <label>Hasta <input type="date" id="f-hasta"></label>
+        <label><input type="checkbox" id="f-alertas"> Solo con alertas</label>
+      </div>
       <div id="lista"></div>
+    </section>
+
+    <section class="caja" id="caja-eventos" hidden>
+      <h2>Avisos recibidos de ONVO (webhook)</h2>
+      <div id="eventos" class="eventos"></div>
     </section>
   </div>
 </main>
@@ -92,6 +117,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 let clave = sessionStorage.getItem('hp-panel') || '';
 let pedidos = [];
 let filtro = 'pendiente';
+let eventos = [];
+let onvo = {};
 
 async function api(metodo, cuerpo) {
   const r = await fetch('/api/certificados/admin', {
@@ -110,13 +137,32 @@ function aviso(t, ok = true) { const m = $('msg'); m.textContent = t; m.classNam
 async function cargar() {
   const d = await api('GET');
   pedidos = d.pedidos;
+  eventos = d.eventos || [];
+  onvo = d.onvo || {};
   $('modo').innerHTML = d.modo.correo === 'local' || d.modo.almacen === 'local'
     ? `<div class="aviso">Modo de prueba local: ${d.modo.correo === 'local' ? 'los correos NO se envían (se guardan en la carpeta .datos/correos)' : ''}${d.modo.correo === 'local' && d.modo.almacen === 'local' ? ' y ' : ''}${d.modo.almacen === 'local' ? 'los pedidos se guardan en .datos/certificados.json' : ''}.</div>` : '';
+  if (d.modo.basePruebas) $('modo').innerHTML += `<div class="aviso">Base de datos de <b>PRUEBAS</b> (Preview): aquí no están los pedidos reales del spa.</div>`;
+  if (onvo.modo === 'test') $('modo').innerHTML += `<div class="aviso">Pagos con tarjeta en <b>MODO DE PRUEBA</b> (Sandbox de ONVO): los pedidos que empiezan con <b>T</b> y los códigos <b>PRUEBA-…</b> no son válidos.</div>`;
+  if (onvo.modo && !onvo.webhook) $('modo').innerHTML += `<div class="aviso">Falta el secreto del webhook de ONVO: los pagos con tarjeta solo se confirman cuando el cliente vuelve a la web o con «Verificar pago con ONVO».</div>`;
+  if (onvo.modo && onvo.problemas && onvo.problemas.length) $('modo').innerHTML += `<div class="aviso">Pago con tarjeta desactivado: ${onvo.problemas.map(esc).join('; ')}.</div>`;
+  const conAlertas = pedidos.filter((p) => p.alertas && p.alertas.length).length;
+  if (conAlertas) $('modo').innerHTML += `<div class="alertas">⚠️ ${conAlertas} pedido${conAlertas === 1 ? '' : 's'} con alertas de pago (reembolso, disputa, cobro duplicado o correo fallido). Marca «Solo con alertas» para verlos.</div>`;
+  $('caja-eventos').hidden = !eventos.length;
+  $('eventos').innerHTML = eventos.map((e) => `<div class="ev-${esc(e.estado)}">${fecha(e.recibido)} · ${esc(e.tipo)} · ${esc(e.estado)}${e.detalle ? ' · ' + esc(e.detalle) : ''}${e.estado === 'error' || e.estado === 'recibido' ? ` <button class="b-gris" data-evento="${esc(e.id)}" style="padding:2px 8px;font-size:12px">Reprocesar</button>` : ''}</div>`).join('');
   pintar();
 }
 
+const NOMBRE_PAGO = { pendiente_pago: 'Pendiente de pago', procesando: 'Procesando', pagado: 'Pagado', fallido: 'Fallido', cancelado: 'Cancelado', revision: 'En revisión', reembolso_parcial: 'Reembolso parcial', reembolsado: 'Reembolsado', en_disputa: 'En disputa' };
+const NOMBRE_CORREO = { pendiente: 'pendiente', enviado: 'enviado', fallido: 'FALLÓ', omitido_prueba: 'no enviado (prueba sin correo configurado)', revisar: 'INCIERTO (revisar)' };
+
 function pintar() {
-  const lista = pedidos.filter((p) => filtro === 'todos' || p.estado === filtro);
+  const desde = $('f-desde').value, hasta = $('f-hasta').value;
+  const diaCR = (iso) => new Date(Date.parse(iso) - 6 * 3600e3).toISOString().slice(0, 10);
+  const lista = pedidos.filter((p) => (filtro === 'todos' || p.estado === filtro)
+    && (!$('f-metodo').value || p.metodo === $('f-metodo').value)
+    && (!$('f-pago').value || p.estadoPago === $('f-pago').value)
+    && (!desde || diaCR(p.creado) >= desde) && (!hasta || diaCR(p.creado) <= hasta)
+    && (!$('f-alertas').checked || (p.alertas && p.alertas.length)));
   const cuenta = (e) => pedidos.filter((p) => p.estado === e).length;
   document.querySelector('[data-f=pendiente]').textContent = `Por confirmar (${cuenta('pendiente')})`;
   document.querySelector('[data-f=pagado]').textContent = `Activas (${cuenta('pagado')})`;
@@ -124,18 +170,27 @@ function pintar() {
   $('lista').innerHTML = lista.map((p) => `
     <article class="pedido" data-id="${p.id}">
       <div class="top">
-        <div><span class="id">${p.id}</span><span class="estado e-${p.estado}">${{ pendiente: 'Por confirmar', pagado: 'Activa', canjeado: 'Usada', cancelado: 'Cancelado' }[p.estado]}</span>${p.idioma === 'en' ? '<span class="estado" style="background:#1b2a3a;color:#7cc4ff">Inglés</span>' : ''}</div>
-        <div class="monto">${colones(p.total)}</div>
+        <div><span class="id">${p.id}</span><span class="estado e-${p.estado}">${{ pendiente: p.metodo === 'tarjeta' ? 'Sin tarjeta aún' : 'Por confirmar', pagado: 'Activa', canjeado: 'Usada', cancelado: 'Cancelado' }[p.estado]}</span>${p.idioma === 'en' ? '<span class="estado" style="background:#1b2a3a;color:#7cc4ff">Inglés</span>' : ''}
+          <span class="chip c-${p.metodo}">${p.metodo === 'tarjeta' ? 'Tarjeta' : 'SINPE'}</span><span class="chip p-${p.estadoPago}">${NOMBRE_PAGO[p.estadoPago] || esc(p.estadoPago)}</span>${p.modo === 'test' ? '<span class="chip c-prueba">PRUEBA</span>' : ''}</div>
+        <div class="monto">${colones(p.total)} <span style="font-size:12px;color:var(--suave)">CRC</span></div>
       </div>
+      ${p.alertas && p.alertas.length ? `<ul class="alertas">${p.alertas.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>` : ''}
       <div class="det">
         ${p.servicios.map((s) => esc(s.nombreEs || s.nombre)).join(' · ')}<br>
         Para <b>${esc(p.para)}</b> · De <b>${esc(p.de)}</b><br>
         Compró: <b>${esc(p.comprador.nombre)}</b> · ${esc(p.comprador.correo)} · <a href="https://wa.me/${esc(p.comprador.telefono.replace(/\D/g, '').replace(/^(?!506)(\d{8})$/, '506$1'))}" target="_blank" rel="noopener" style="color:#cfa03f">WhatsApp ${esc(p.comprador.telefono)}</a>
         ${p.destinatario.correo ? `<br>Tarjeta también para: ${esc(p.destinatario.correo)}` : ''}
-        <br>Pedido: ${fecha(p.creado)}${p.codigo ? ` · Código <b>${p.codigo}</b> · Vence ${dia(p.vence)}` : ''}${p.canjeadoEn ? ` · Usada ${fecha(p.canjeadoEn)}` : ''}
+        <br>Pedido: ${fecha(p.creado)}${p.pagadoEn ? ` · Pago confirmado ${fecha(p.pagadoEn)}${p.confirmadoPor === 'onvo' ? ' (ONVO)' : ''}` : ''}${p.codigo ? ` · Código <b>${p.codigo}</b> · Vence ${dia(p.vence)}` : ''}${p.canjeadoEn ? ` · Usada ${fecha(p.canjeadoEn)}` : ''}
+        ${p.metodo === 'tarjeta' ? `<br>ONVO: ${p.pago.paymentIntentId ? `pago <b>${esc(p.pago.paymentIntentId)}</b>` : 'sin pago confirmado'} · ${p.pago.intentos.length} intento${p.pago.intentos.length === 1 ? '' : 's'} de pago${p.pago.ultimoError ? ` · Último error: ${esc(p.pago.ultimoError)}` : ''}${p.pago.verificadoEn ? ` · Verificado ${fecha(p.pago.verificadoEn)}` : ''}` : ''}
+        ${p.correoTarjeta ? `<br>Correo de la tarjeta: <b>${NOMBRE_CORREO[p.correoTarjeta.estado] || esc(p.correoTarjeta.estado)}</b>${p.correoTarjeta.enviadoEn ? ' · ' + fecha(p.correoTarjeta.enviadoEn) : ''}${p.correoTarjeta.error ? ' · ' + esc(p.correoTarjeta.error) : ''}` : ''}
+        ${Object.values(p.reembolsos || {}).map((r) => `<br>Reembolso ${esc(r.id)}: ${colones((r.amount || 0) / 100)} · ${esc(r.status)}`).join('')}
+        ${Object.values(p.disputas || {}).map((d) => `<br>Disputa ${esc(d.id)}: ${colones((d.amount || 0) / 100)} · ${esc(d.status)}${d.reason ? ' · ' + esc(d.reason) : ''}`).join('')}
+        ${(p.reembolsos && Object.keys(p.reembolsos).length) || (p.disputas && Object.keys(p.disputas).length) ? `<br>Tarjeta ${p.estado === 'canjeado' ? '<b>YA USADA</b>' : p.codigo ? 'sin usar' : 'no emitida'}.` : ''}
       </div>
       <div class="fila">
-        ${p.estado === 'pendiente' ? `<button class="b-verde" data-a="confirmar">Confirmar pago y enviar tarjeta</button><button class="b-rojo" data-a="cancelar">Cancelar pedido</button>` : ''}
+        ${p.estado === 'pendiente' && p.metodo !== 'tarjeta' ? `<button class="b-verde" data-a="confirmar">Confirmar pago y enviar tarjeta</button>` : ''}
+        ${p.metodo === 'tarjeta' && p.modo === onvo.modo ? `<button class="b-gris" data-a="conciliar">Verificar pago con ONVO</button>` : ''}
+        ${p.estado === 'pendiente' ? `<button class="b-rojo" data-a="cancelar">Cancelar pedido</button>` : ''}
         ${p.codigo ? `<button class="b-gris" data-a="pdf">Ver PDF</button>` : ''}
         ${p.estado === 'pagado' ? `<button class="b-gris" data-a="reenviar">Reenviar correo</button>` : ''}
       </div>
@@ -157,15 +212,27 @@ $('lista').addEventListener('click', async (e) => {
   const preguntas = {
     confirmar: `¿Ya llegó el SINPE de ${colones(p.total)} con la descripción "Pedido ${id}"?\n\nAl confirmar se crea el código y se envía la tarjeta por correo.`,
     cancelar: `¿Cancelar el pedido ${id}? (solo si no se pagó)`,
-    reenviar: `¿Reenviar la tarjeta ${p.codigo} por correo?`,
+    reenviar: `¿Reenviar la tarjeta ${p.codigo} por correo? (mismo código, no se crea otra tarjeta)`,
   };
-  if (!confirm(preguntas[a])) return;
+  if (preguntas[a] && !confirm(preguntas[a])) return;
   b.disabled = true;
   try {
     const d = await api('POST', { accion: a, id });
-    aviso({ confirmar: `Listo: tarjeta ${d.pedido.codigo} creada y enviada.`, cancelar: `Pedido ${id} cancelado.`, reenviar: 'Correo reenviado.' }[a]);
+    aviso({
+      confirmar: `Listo: tarjeta ${d.pedido.codigo} creada y enviada.`, cancelar: `Pedido ${id} cancelado.`, reenviar: 'Correo reenviado.',
+      conciliar: { emitida: `ONVO confirmó el pago: tarjeta ${d.pedido.codigo} creada y enviada.`, ya_pagado: 'El pago ya estaba confirmado. Datos actualizados.', sin_pago: 'ONVO todavía no registra un pago exitoso para este pedido.' }[d.resultado],
+    }[a]);
     await cargar();
   } catch (ex) { aviso(ex.message, false); b.disabled = false; await cargar().catch(() => {}); }
+});
+
+['f-metodo', 'f-pago', 'f-desde', 'f-hasta', 'f-alertas'].forEach((id) => $(id).addEventListener('change', pintar));
+$('eventos').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-evento]');
+  if (!b) return;
+  b.disabled = true;
+  try { const d = await api('POST', { accion: 'reprocesar_evento', evento: b.dataset.evento }); aviso('Evento reprocesado: ' + (d.resultado.motivo || d.resultado.estado)); await cargar(); }
+  catch (ex) { aviso(ex.message, false); b.disabled = false; }
 });
 
 document.querySelectorAll('[data-f]').forEach((b) => b.addEventListener('click', () => {

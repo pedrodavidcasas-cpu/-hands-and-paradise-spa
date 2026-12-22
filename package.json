@@ -3,7 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node dev/servidor.mjs"
+    "dev": "node dev/servidor.mjs",
+    "test": "node --test \"pruebas/*.test.mjs\"",
+    "check": "node dev/revisar-sintaxis.mjs"
   },
   "dependencies": {
     "@pdf-lib/fontkit": "^1.1.1",

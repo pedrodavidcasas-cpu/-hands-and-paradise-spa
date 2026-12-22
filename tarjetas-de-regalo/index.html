@@ -94,6 +94,21 @@ input:focus,textarea:focus,button:focus-visible,.diseno:focus-visible{outline:2p
 .copiar{background:transparent;border:1px solid rgba(207,160,63,.4);color:var(--oro2);border-radius:999px;padding:5px 12px;font:500 13px Jost;cursor:pointer}
 .pasos-pago{text-align:left;color:var(--txt);padding-left:20px}
 .pasos-pago li{margin-bottom:6px}
+.metodos{border:0;padding:0;margin:14px 0 0;display:grid;gap:8px}
+.metodos legend{font-size:14px;color:var(--suave);margin-bottom:6px;padding:0}
+.metodo{display:flex;gap:12px;align-items:flex-start;padding:11px 13px;border:1px solid rgba(255,255,255,.09);border-radius:12px;background:var(--ink3);cursor:pointer}
+.metodo:has(input:checked){border-color:var(--oro);background:rgba(207,160,63,.09)}
+.metodo input{width:19px;height:19px;accent-color:var(--oro);margin-top:2px;flex:none}
+.metodo b{display:block;font-weight:500;color:var(--oro3)}
+.metodo small{display:block;color:var(--suave);font-size:13px;line-height:1.4}
+.prueba{display:inline-block;background:#3b2f12;color:#facc15;border-radius:999px;font:600 11px Jost;letter-spacing:.06em;padding:2px 9px;margin-left:6px;vertical-align:2px;text-transform:uppercase}
+#estado-pago{max-width:620px;margin:0 auto;text-align:center}
+#estado-pago .caja{background:var(--ink2);border:1px solid rgba(207,160,63,.3);border-radius:18px;padding:18px 22px;margin:18px 0;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;text-align:left}
+#estado-pago .caja b{color:var(--oro3)}
+#estado-pago .btn{margin-top:10px}
+.girando{width:38px;height:38px;border:3px solid rgba(207,160,63,.25);border-top-color:var(--oro2);border-radius:50%;margin:8px auto 14px;animation:gira 1s linear infinite}
+@keyframes gira{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.girando{animation:none}}
 </style>
 </head>
 <body>
@@ -108,7 +123,7 @@ input:focus,textarea:focus,button:focus-visible,.diseno:focus-visible{outline:2p
   <div id="armar">
     <div class="intro">
       <h1 class="titulo"><span class="oro">Tarjetas de regalo</span></h1>
-      <p>Regala un momento de bienestar. Elige el diseño y los servicios, escribe tu mensaje y recibe la tarjeta en PDF por correo cuando confirmemos tu pago por SINPE Móvil.</p>
+      <p id="intro-texto">Regala un momento de bienestar. Elige el diseño y los servicios, escribe tu mensaje y recibe la tarjeta en PDF por correo cuando confirmemos tu pago por SINPE Móvil.</p>
       <div class="pasos"><span>1 · Diseño</span><span>2 · Servicios</span><span>3 · Mensaje</span><span>4 · Pago</span></div>
     </div>
 
@@ -159,9 +174,14 @@ input:focus,textarea:focus,button:focus-visible,.diseno:focus-visible{outline:2p
         <div class="resumen">
           <ul id="lista-resumen"><li><span>Aún no eliges servicios</span></li></ul>
           <div class="total"><span>Total</span><span id="total">₡0</span></div>
+          <fieldset class="metodos oculto" id="metodos">
+            <legend>Forma de pago</legend>
+            <label class="metodo"><input type="radio" name="metodo" value="sinpe" checked><span><b>SINPE Móvil</b><small>Haces el SINPE, nos envías el comprobante y te enviamos la tarjeta.</small></span></label>
+            <label class="metodo"><input type="radio" name="metodo" value="tarjeta"><span><b>Tarjeta de crédito o débito<span class="prueba oculto" id="metodo-prueba">Modo de prueba</span></b><small>Pago seguro en la página de ONVO Pay. La tarjeta de regalo te llega por correo apenas se confirma el pago.</small></span></label>
+          </fieldset>
           <button type="submit" class="btn btn-oro" id="enviar" style="margin-top:14px">Continuar al pago</button>
           <p class="error" id="error" role="alert"></p>
-          <p class="legal">Pago por SINPE Móvil. La tarjeta es válida por <span id="vigencia">6</span> meses desde que confirmamos el pago, se usa una sola vez y no se cambia por dinero.</p>
+          <p class="legal"><span id="legal-pago">Pago por SINPE Móvil.</span> La tarjeta es válida por <span id="vigencia">6</span> meses desde que confirmamos el pago, se usa una sola vez y no se cambia por dinero.</p>
         </div>
       </div>
     </form>
@@ -185,6 +205,15 @@ input:focus,textarea:focus,button:focus-visible,.diseno:focus-visible{outline:2p
     </ol>
     <a class="btn btn-wa" id="p-wa" target="_blank" rel="noopener">Enviar comprobante por WhatsApp</a>
     <p class="legal">También te enviamos estas instrucciones por correo. ¿Dudas? Escríbenos al WhatsApp +506 6005-1314.</p>
+  </div>
+  <div id="estado-pago" class="oculto" tabindex="-1" aria-live="polite">
+    <div class="girando" id="ep-girando"></div>
+    <h1 class="titulo"><span class="oro" id="ep-titulo">Revisando tu pago…</span></h1>
+    <p id="ep-texto">Un momento, estamos confirmando tu pago con ONVO Pay.</p>
+    <div class="caja"><span>Pedido <b id="ep-id">—</b></span><span>Total <b id="ep-total">—</b></span></div>
+    <button type="button" class="btn btn-oro oculto" id="ep-reintentar">Intentar el pago de nuevo</button>
+    <a class="btn btn-wa" id="ep-wa" href="https://wa.me/50660051314" target="_blank" rel="noopener">¿Dudas? Escríbenos por WhatsApp</a>
+    <p class="legal"><a href="/tarjetas-de-regalo/">Hacer otra tarjeta de regalo</a> · <a href="/">Volver al sitio</a></p>
   </div>
 </main>
 

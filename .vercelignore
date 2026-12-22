@@ -1,0 +1,4 @@
+# No publicar en el sitio las pruebas automáticas ni las herramientas locales.
+pruebas/
+dev/
+.datos/

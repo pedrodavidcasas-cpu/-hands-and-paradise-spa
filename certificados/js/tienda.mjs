@@ -22,6 +22,24 @@ const T = {
     wa: (id, total) => `Hola, ya hice el SINPE del pedido ${id} (tarjeta de regalo, ${total}). Les envío el comprobante.`,
     copiado: '¡Copiado!', copiar: 'Copiar',
     vence: '··/··/····',
+    pagarTarjeta: (t) => `Pagar con tarjeta · ${t}`, abriendo: 'Abriendo el pago seguro…',
+    legalSinpe: 'Pago por SINPE Móvil.', legalTarjeta: 'Pago con tarjeta en la página segura de ONVO Pay (no guardamos datos de tu tarjeta).',
+    intro: 'Regala un momento de bienestar. Elige el diseño y los servicios, escribe tu mensaje y paga con tarjeta o SINPE Móvil: la tarjeta de regalo te llega en PDF por correo.',
+    estados: {
+      revisando: ['Revisando tu pago…', 'Un momento, estamos confirmando tu pago con ONVO Pay.'],
+      pendiente_pago: ['Esperando la confirmación…', 'Si ya pagaste, no hace falta pagar de nuevo: apenas ONVO confirme el pago te enviamos la tarjeta por correo.'],
+      cancelado_cliente: ['No se completó el pago', 'Saliste de la página de pago antes de terminar. Puedes intentarlo de nuevo cuando quieras.'],
+      procesando: ['Tu pago se está procesando', 'El banco aún está confirmando el pago. Te enviaremos la tarjeta por correo en cuanto se confirme; no hace falta pagar de nuevo.'],
+      pagado: ['¡Pago confirmado!', (d) => `Enviamos la tarjeta de regalo en PDF a ${d.correo}${d.destinatario ? ' y a ' + d.destinatario : ''}. Si no la ves en unos minutos, revisa la carpeta de spam.`],
+      fallido: ['El pago no se completó', 'El banco no aprobó el pago. Puedes intentarlo de nuevo con otra tarjeta o pagar por SINPE Móvil.'],
+      cancelado: ['Pedido cancelado', 'Este pedido fue cancelado. Si crees que es un error, escríbenos por WhatsApp.'],
+      revision: ['Estamos revisando tu pago', 'Necesitamos revisar este pago antes de enviar la tarjeta. Te escribiremos pronto.'],
+      otro: ['Pago en revisión', 'Este pedido tiene un reembolso o una revisión en curso. Escríbenos si tienes dudas.'],
+      noEncontrado: ['No encontramos ese pago', 'Revisa el enlace o escríbenos por WhatsApp.'],
+      lento: ['Seguimos esperando la confirmación', 'ONVO aún no nos confirma el pago. Si ya pagaste, te llegará la tarjeta por correo apenas se confirme. Si no llegaste a pagar, puedes intentarlo de nuevo.'],
+    },
+    prueba: ' (modo de prueba: esta tarjeta no es válida)',
+    waPago: (id) => `Hola, tengo una consulta sobre el pago con tarjeta del pedido ${id}.`,
   },
   en: {
     miles: ',',
@@ -42,11 +60,87 @@ const T = {
     wa: (id, total) => `Hi, I made the SINPE payment for order ${id} (gift card, ${total}). Here is the receipt.`,
     copiado: 'Copied!', copiar: 'Copy',
     vence: '··· ··, ····',
+    pagarTarjeta: (t) => `Pay by card · ${t}`, abriendo: 'Opening secure payment…',
+    legalSinpe: 'Payment by SINPE Móvil (Costa Rica).', legalTarjeta: 'Card payment on the secure ONVO Pay page (we never store your card details).',
+    intro: 'Give the gift of wellness. Choose a design and services, write your message, and pay by card or SINPE Móvil: the gift card is emailed to you as a PDF.',
+    estados: {
+      revisando: ['Checking your payment…', 'One moment, we’re confirming your payment with ONVO Pay.'],
+      pendiente_pago: ['Waiting for confirmation…', 'If you already paid, there’s no need to pay again: we’ll email the gift card as soon as ONVO confirms the payment.'],
+      cancelado_cliente: ['Payment not completed', 'You left the payment page before finishing. You can try again whenever you like.'],
+      procesando: ['Your payment is processing', 'The bank is still confirming the payment. We’ll email the gift card as soon as it’s confirmed; no need to pay again.'],
+      pagado: ['Payment confirmed!', (d) => `We emailed the gift card as a PDF to ${d.correo}${d.destinatario ? ' and to ' + d.destinatario : ''}. If you don’t see it in a few minutes, check your spam folder.`],
+      fallido: ['Payment not completed', 'The bank didn’t approve the payment. You can try again with another card or pay by SINPE Móvil.'],
+      cancelado: ['Order cancelled', 'This order was cancelled. If you think this is a mistake, message us on WhatsApp.'],
+      revision: ['We’re reviewing your payment', 'We need to review this payment before sending the gift card. We’ll be in touch soon.'],
+      otro: ['Payment under review', 'This order has a refund or review in progress. Message us if you have questions.'],
+      noEncontrado: ['Payment not found', 'Please check the link or message us on WhatsApp.'],
+      lento: ['Still waiting for confirmation', 'ONVO hasn’t confirmed the payment yet. If you paid, the gift card will be emailed as soon as it’s confirmed. If you didn’t complete the payment, you can try again.'],
+    },
+    prueba: ' (test mode: this gift card is not valid)',
+    waPago: (id) => `Hi, I have a question about the card payment for order ${id}.`,
   },
 }[IDIOMA];
 
 const $ = (id) => document.getElementById(id);
 const colones = (n) => '₡' + String(n).replace(/\B(?=(\d{3})+(?!\d))/g, T.miles);
+
+// ---- regreso desde ONVO: ?pago=<referencia> ----
+// El estado lo decide SIEMPRE el servidor (que consulta a ONVO); la URL solo dice qué pedido mirar.
+const PARAMS = new URLSearchParams(location.search);
+const REF = PARAMS.get('pago');
+if (REF) {
+  $('armar').classList.add('oculto');
+  $('estado-pago').classList.remove('oculto');
+  seguirPago(REF, PARAMS.get('cancelado') === '1');
+}
+
+function pintarEstado(clave, d) {
+  const [titulo, texto] = T.estados[clave] || T.estados.otro;
+  $('ep-titulo').textContent = titulo;
+  $('ep-texto').textContent = (typeof texto === 'function' ? texto(d) : texto) + (d && d.prueba ? T.prueba : '');
+  $('ep-girando').classList.toggle('oculto', !['revisando', 'pendiente_pago', 'procesando'].includes(clave));
+}
+
+async function seguirPago(ref, cancelado) {
+  pintarEstado('revisando');
+  const inicio = Date.now();
+  let d;
+  for (let vuelta = 0; ; vuelta++) {
+    try {
+      const r = await fetch('/api/pagos/estado?ref=' + encodeURIComponent(ref), { cache: 'no-store' });
+      if (r.status === 404) return pintarEstado('noEncontrado');
+      if (r.ok) d = await r.json();
+    } catch {}
+    if (d) {
+      $('ep-id').textContent = d.pedido;
+      $('ep-total').textContent = colones(d.total);
+      $('ep-wa').href = 'https://wa.me/50660051314?text=' + encodeURIComponent(T.waPago(d.pedido));
+      const espera = ['pendiente_pago', 'procesando'].includes(d.estado);
+      const lento = espera && Date.now() - inicio > 45000;
+      const clave = d.estado === 'pendiente_pago' && cancelado ? 'cancelado_cliente' : lento && d.estado === 'pendiente_pago' ? 'lento' : d.estado;
+      pintarEstado(clave, d);
+      $('ep-reintentar').classList.toggle('oculto', !(d.puedeReintentar && (clave !== 'pendiente_pago')));
+      if (!espera || (cancelado && d.estado === 'pendiente_pago')) return;
+    }
+    if (Date.now() - inicio > 10 * 60 * 1000) return;
+    await new Promise((ok) => setTimeout(ok, Date.now() - inicio < 120000 ? 3000 : 15000));
+  }
+}
+
+$('ep-reintentar').addEventListener('click', async () => {
+  const b = $('ep-reintentar');
+  b.disabled = true;
+  try {
+    const r = await fetch('/api/pagos/reintentar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ref: REF }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    if (d.url) { location.assign(d.url); return; }
+    seguirPago(REF, false);
+  } catch (ex) {
+    $('ep-texto').textContent = ex.message || T.errRed;
+  }
+  b.disabled = false;
+});
 const lienzo = $('lienzo');
 const ctx = lienzo.getContext('2d');
 const css = (f, tam) => `${FUENTES[f].estilo} ${FUENTES[f].peso} ${tam}px "${FUENTES[f].familia}"`;
@@ -63,6 +157,17 @@ await Promise.all(Object.values(FUENTES).map(async (f) => {
 
 const cat = await fetch('/api/certificados/catalogo?idioma=' + IDIOMA).then((r) => r.json());
 $('vigencia').textContent = cat.vigenciaMeses;
+
+// ---- forma de pago (la tarjeta solo aparece si el servidor la tiene configurada) ----
+const conTarjeta = !!(cat.tarjeta && cat.tarjeta.disponible);
+if (conTarjeta) {
+  $('metodos').classList.remove('oculto');
+  $('metodo-prueba').classList.toggle('oculto', !cat.tarjeta.prueba);
+  $('intro-texto').textContent = T.intro;
+  $('metodos').addEventListener('change', () => actualizar());
+}
+const metodo = () => (conTarjeta && document.querySelector('input[name=metodo]:checked')?.value === 'tarjeta' ? 'tarjeta' : 'sinpe');
+const textoBoton = () => (metodo() === 'tarjeta' ? T.pagarTarjeta($('total').textContent) : T.continuar);
 $('nota-servicios').textContent = T.notaServicios(cat.maxServicios);
 
 // ---- diseños ----
@@ -139,6 +244,8 @@ function actualizar() {
     ul.appendChild(li);
   }
   $('total').textContent = colones(lista.reduce((t, s) => t + s.precio, 0));
+  if (!$('enviar').disabled) $('enviar').textContent = textoBoton();
+  $('legal-pago').textContent = metodo() === 'tarjeta' ? T.legalTarjeta : T.legalSinpe;
   dibujar();
 }
 
@@ -192,21 +299,36 @@ $('form').addEventListener('submit', async (e) => {
   if ($('c-tel').value.replace(/\D/g, '').length < 8) return err(T.errTel, $('c-tel'));
   if (!$('d-correo').checkValidity()) return err(T.errDest, $('d-correo'));
   err('');
+  const datos = {
+    idioma: IDIOMA,
+    diseno: diseno.id,
+    servicios: elegidos.map((id) => ({ id, cantidad: 1 })),
+    para: $('para').value, de: $('de').value, mensaje: $('mensaje').value,
+    comprador: { nombre: $('c-nombre').value, correo: $('c-correo').value, telefono: $('c-tel').value },
+    destinatario: { correo: $('d-correo').value },
+    web: $('web').value,
+  };
+  const conMetodo = metodo();
   $('enviar').disabled = true;
-  $('enviar').textContent = T.registrando;
+  $('enviar').textContent = conMetodo === 'tarjeta' ? T.abriendo : T.registrando;
   try {
+    if (conMetodo === 'tarjeta') {
+      const r = await fetch('/api/pagos/tarjeta-regalo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...datos, claveIdempotencia: claveDe(datos) }),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || T.errRed);
+      if (d.url) { location.assign(d.url); return; } // al checkout seguro de ONVO
+      history.replaceState(null, '', '?pago=' + encodeURIComponent(d.ref));
+      location.reload();
+      return;
+    }
     const r = await fetch('/api/certificados/pedido', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        idioma: IDIOMA,
-        diseno: diseno.id,
-        servicios: elegidos.map((id) => ({ id, cantidad: 1 })),
-        para: $('para').value, de: $('de').value, mensaje: $('mensaje').value,
-        comprador: { nombre: $('c-nombre').value, correo: $('c-correo').value, telefono: $('c-tel').value },
-        destinatario: { correo: $('d-correo').value },
-        web: $('web').value,
-      }),
+      body: JSON.stringify(datos),
     });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || T.errRed);
@@ -214,9 +336,22 @@ $('form').addEventListener('submit', async (e) => {
   } catch (ex) {
     err(ex.message || T.errRed);
     $('enviar').disabled = false;
-    $('enviar').textContent = T.continuar;
+    $('enviar').textContent = textoBoton();
   }
 });
+
+// Misma compra = misma clave (doble clic, recarga, reintento tras un corte): el servidor devuelve
+// el mismo pedido y el mismo enlace en vez de crear otro cobro. Si cambian los datos, clave nueva.
+function claveDe(datos) {
+  const huella = JSON.stringify(datos);
+  try {
+    const g = JSON.parse(sessionStorage.getItem('hp-pago-clave') || 'null');
+    if (g && g.huella === huella) return g.clave;
+  } catch {}
+  const clave = crypto.randomUUID();
+  try { sessionStorage.setItem('hp-pago-clave', JSON.stringify({ huella, clave })); } catch {}
+  return clave;
+}
 
 function mostrarPago(d) {
   $('armar').classList.add('oculto');

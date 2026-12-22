@@ -1,0 +1,514 @@
+// Pago con tarjeta (ONVO) de las tarjetas de regalo: une el módulo de pagos (./pagos/) con los pedidos.
+//
+// Regla de oro: la tarjeta SOLO se emite cuando el servidor consulta a ONVO y comprueba que el
+// pago está "succeeded", por el monto exacto, en CRC, en el modo correcto y ligado a ESTE pedido.
+// Nunca por una redirección del navegador, parámetros de la URL ni por haber creado el enlace.
+//
+// Cómo se liga un pago a un pedido (sin depender de datos que ONVO no documenta):
+//   pedido → intentos[].sesionId (lo guardamos al crear el enlace) → sesión.paymentIntentId → intento de pago.
+//   Índices: cert:onvo:sesion:<sesión> → pedido · cert:onvo:pi:<intento> → pedido.
+import * as db from './almacen.mjs';
+import { crearPedido, emitirTarjeta, enviarTarjeta, correoAvisoSpaTarjeta, ErrorPedido } from './pedidos.mjs';
+import { SPA, colones } from './catalogo.mjs';
+import { enviarCorreo } from './correo.mjs';
+import { aMenores, MONEDA } from './pagos/dinero.mjs';
+import * as onvo from './pagos/onvo.mjs';
+import { log, enmascarar } from './pagos/registro.mjs';
+
+const KS = (sesion) => 'cert:onvo:sesion:' + sesion;
+const KPI = (pi) => 'cert:onvo:pi:' + pi;
+const KREF = (ref) => 'cert:ref:' + ref;
+const KIDEM = (clave) => 'cert:idem:' + clave;
+const KBLOQUEO = (id) => 'cert:onvo:bloqueo:' + id;
+const KEVENTO = (id) => 'cert:onvo:evento:' + id;
+const LISTA_EVENTOS = 'cert:onvo:eventos';
+const MAX_INTENTOS = 6;
+const DIA = 86400;
+const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Configuración de ONVO + reglas del sitio: en Preview, los pagos con tarjeta solo se activan si
+// los pedidos van a la base de datos SEPARADA de pruebas (nunca a la de pedidos reales).
+export function configuracion() {
+  const cfg = onvo.configuracion();
+  if (process.env.VERCEL_ENV === 'preview' && !db.ALMACEN_PREVIEW) {
+    cfg.problemas.push('en Preview falta la base de datos separada (PREVIEW_KV_REST_API_URL y PREVIEW_KV_REST_API_TOKEN)');
+    cfg.habilitado = false;
+  }
+  return cfg;
+}
+
+const MSG = {
+  es: {
+    apagado: 'El pago con tarjeta no está disponible en este momento. Puedes pagar por SINPE Móvil.',
+    datos: 'No pudimos procesar la solicitud. Recarga la página e inténtalo de nuevo.',
+    ocupado: 'Estamos preparando tu pago. Espera unos segundos e inténtalo de nuevo.',
+    fallo: 'No pudimos abrir el pago con tarjeta. Inténtalo de nuevo en un momento.',
+    muchos: 'Hubo demasiados intentos de pago para este pedido. Escríbenos por WhatsApp y te ayudamos.',
+    otroModo: 'Este pedido ya no se puede pagar. Por favor haz uno nuevo.',
+  },
+  en: {
+    apagado: 'Card payments are not available right now. You can pay by SINPE Móvil.',
+    datos: 'We couldn’t process your request. Please reload the page and try again.',
+    ocupado: 'We’re preparing your payment. Please wait a few seconds and try again.',
+    fallo: 'We couldn’t open the card payment. Please try again in a moment.',
+    muchos: 'There were too many payment attempts for this order. Message us on WhatsApp and we’ll help you.',
+    otroModo: 'This order can no longer be paid. Please place a new one.',
+  },
+};
+const msg = (idioma) => MSG[idioma === 'en' ? 'en' : 'es'];
+
+// ---------- URLs de regreso (solo dominios propios) ----------
+// Producción → https://handsandparadisespa.com (o SITIO_URL si se define, solo en producción).
+// Preview → la URL ESTABLE de la rama (VERCEL_BRANCH_URL), nunca el dominio real.
+// Local → http://localhost:<puerto>. Si no se puede determinar, NO se crea el cobro.
+export function urlBase(req, env = process.env) {
+  const local = (h) => ['localhost', '127.0.0.1'].includes(h);
+  if (env.VERCEL_ENV === 'production') {
+    try { const u = new URL(env.SITIO_URL); if (u.protocol === 'https:') return u.origin; } catch {}
+    return SPA.web;
+  }
+  const limpia = (h) => (/^[a-z0-9.-]+\.vercel\.app$/i.test(h || '') ? 'https://' + h.toLowerCase() : null);
+  const desdeVercel = limpia(env.VERCEL_BRANCH_URL) || limpia(env.VERCEL_URL);
+  if (desdeVercel) return desdeVercel;
+  const u = req ? new URL(req.url) : null;
+  if (u && local(u.hostname)) return u.origin;
+  if (u && u.protocol === 'https:' && limpia(u.hostname)) return u.origin;
+  throw new Error('No se pudo determinar la URL de regreso fuera de producción');
+}
+const paginaPago = (p, base, extra = '') => `${base}${p.idioma === 'en' ? '/en/gift-cards/' : '/tarjetas-de-regalo/'}?pago=${encodeURIComponent(p.ref)}${extra}`;
+
+// Partidas del cobro, calculadas en el servidor con los precios del catálogo guardados en el pedido.
+export function partidas(p) {
+  const etiqueta = p.idioma === 'en' ? 'Gift card' : 'Tarjeta de regalo';
+  const items = p.servicios.map((s) => ({
+    quantity: s.cantidad,
+    unitAmount: aMenores(s.precio),
+    currency: MONEDA,
+    description: `${etiqueta} · ${s.nombre}`.slice(0, 250),
+  }));
+  const suma = items.reduce((t, i) => t + i.quantity * i.unitAmount, 0);
+  if (suma !== aMenores(p.total)) throw new Error(`El total del pedido ${p.id} no cuadra con sus servicios`);
+  return items;
+}
+
+// ---------- 1. Iniciar el pago con tarjeta (idempotente) ----------
+// El navegador manda una claveIdempotencia (aleatoria, una por compra). Si la misma solicitud llega
+// dos veces (doble clic, recarga, conexión que se corta) se devuelve el MISMO pedido y el MISMO enlace.
+export async function iniciarPagoTarjeta(entrada, req) {
+  const idioma = entrada && entrada.idioma === 'en' ? 'en' : 'es';
+  const cfg = configuracion();
+  if (!cfg.habilitado) throw new ErrorPedido(msg(idioma).apagado);
+  const clave = String(entrada.claveIdempotencia || '');
+  if (!/^[A-Za-z0-9-]{16,64}$/.test(clave)) throw new ErrorPedido(msg(idioma).datos);
+
+  let id = await db.claveLeer(KIDEM(clave));
+  if (!id) {
+    if (await db.claveCrear(KIDEM(clave), 'creando', 60)) {
+      let p;
+      try {
+        p = await crearPedido(entrada, { metodo: 'tarjeta', modo: cfg.modo });
+      } catch (e) {
+        await db.claveBorrar(KIDEM(clave));
+        throw e;
+      }
+      await db.claveGuardar(KREF(p.ref), p.id);
+      await db.claveGuardar(KIDEM(clave), p.id, DIA);
+      log('pedido_tarjeta_creado', { pedido: p.id, total: p.total, modo: p.modo });
+      id = p.id;
+    }
+  }
+  for (let i = 0; i < 12 && (!id || id === 'creando'); i++) {
+    await espera(500);
+    id = await db.claveLeer(KIDEM(clave));
+  }
+  if (!id || id === 'creando') throw new ErrorPedido(msg(idioma).ocupado);
+  return enlaceDePago(id, req);
+}
+
+// Devuelve { ref, url } para ir a pagar, o { ref, estado } si ya no hay que pagar.
+// Antes de crear un enlace nuevo revisa los anteriores con ONVO: si uno ya se pagó, NO crea otro;
+// si uno sigue abierto, lo reutiliza.
+export async function enlaceDePago(id, req) {
+  const cfg = configuracion();
+  let p = await db.obtener(id);
+  if (!p || p.metodo !== 'tarjeta') throw new ErrorPedido('Pedido no encontrado.');
+  const M = msg(p.idioma);
+  if (!cfg.habilitado) throw new ErrorPedido(M.apagado);
+  if (p.modo !== cfg.modo) throw new ErrorPedido(M.otroModo);
+  if (p.estado !== 'pendiente') return { ref: p.ref, estado: estadoVisible(p) };
+
+  if (!(await db.claveCrear(KBLOQUEO(id), '1', 25))) {
+    // Otra solicitud está creando el enlace de este pedido: esperar su resultado en vez de crear otro.
+    for (let i = 0; i < 12; i++) {
+      await espera(600);
+      p = await db.obtener(id);
+      const abierto = ultimoAbierto(p);
+      if (abierto) return { ref: p.ref, url: abierto.url };
+      if (p.estado !== 'pendiente') return { ref: p.ref, estado: estadoVisible(p) };
+    }
+    throw new ErrorPedido(M.ocupado);
+  }
+  try {
+    if (p.pago.intentos.some((i) => i.sesionId)) {
+      p = (await conciliarPedido(id)).pedido;
+      if (p.estado !== 'pendiente' || ['procesando', 'revision'].includes(p.pago.estado)) return { ref: p.ref, estado: estadoVisible(p) };
+      const abierto = ultimoAbierto(p);
+      if (abierto) return { ref: p.ref, url: abierto.url };
+    }
+    if (p.pago.intentos.length >= MAX_INTENTOS) throw new ErrorPedido(M.muchos);
+
+    const base = urlBase(req);
+    let s;
+    try {
+      s = await onvo.crearEnlacePago(cfg, {
+        lineItems: partidas(p),
+        customerEmail: p.comprador.correo,
+        customerName: p.comprador.nombre,
+        redirectUrl: paginaPago(p, base),
+        cancelUrl: paginaPago(p, base, '&cancelado=1'),
+        metadata: { pedidoId: p.id, tipo: 'tarjeta_regalo', origen: 'handsandparadisespa' },
+      });
+    } catch (e) {
+      if (!(e instanceof onvo.ErrorOnvo)) throw e;
+      // Si fue ambiguo (no sabemos si ONVO lo creó), el cliente nunca recibió ese enlace,
+      // así que no lo puede pagar: es seguro crear otro en el siguiente intento.
+      await registrarIntento(id, { estado: e.ambiguo ? 'desconocido' : 'error', error: e.message });
+      log('enlace_pago_error', { pedido: id, ambiguo: e.ambiguo, estado: e.estado, error: e.message });
+      throw new ErrorPedido(M.fallo);
+    }
+    if (s.mode && s.mode !== cfg.modo) throw new Error(`ONVO devolvió una sesión de modo ${s.mode} (esperado ${cfg.modo})`);
+    await db.claveGuardar(KS(s.id), id);
+    await registrarIntento(id, { sesionId: s.id, url: s.url, estado: s.status || 'open' });
+    log('enlace_pago_creado', { pedido: id, sesion: s.id });
+    return { ref: p.ref, url: s.url };
+  } finally {
+    await db.claveBorrar(KBLOQUEO(id)).catch(() => {});
+  }
+}
+
+const ultimoAbierto = (p) => [...(p.pago?.intentos || [])].reverse().find((i) => i.estado === 'open' && i.url);
+
+function registrarIntento(id, intento) {
+  return db.modificar(id, (x) => {
+    x.pago.intentos.push({ ...intento, creado: new Date().toISOString() });
+    if (x.estado === 'pendiente' && ['fallido', 'cancelado'].includes(x.pago.estado) && intento.sesionId) x.pago.estado = 'pendiente';
+    return x;
+  });
+}
+
+// ---------- 2. Conciliar: preguntar a ONVO y emitir la tarjeta si el pago es válido ----------
+// Idempotente: se puede llamar muchas veces (webhooks de sesión y de intento, la página de regreso,
+// el botón del panel). Como mucho emite UNA tarjeta por pedido.
+// pista.paymentIntentId: id que llegó en un webhook firmado; igual se vuelve a consultar a ONVO y
+// solo se acepta si está ligado al pedido (por su sesión o por metadata.pedidoId).
+export async function conciliarPedido(id, pista = {}) {
+  const cfg = onvo.configuracion();
+  let p = await db.obtener(id);
+  if (!p || p.metodo !== 'tarjeta') throw new ErrorPedido('Ese pedido no es de pago con tarjeta.');
+  if (!cfg.llave || !cfg.modo || !cfg.llave.startsWith(`onvo_${cfg.modo}_secret_key_`)) throw new ErrorPedido('ONVO no está configurado en este entorno.');
+  if (p.modo !== cfg.modo) throw new ErrorPedido(`Este pedido es de modo ${p.modo}, pero ONVO está en modo ${cfg.modo}.`);
+
+  const esperado = aMenores(p.total);
+  const estadosSesion = {};
+  const sesionDeIntento = new Map();
+  const incidencias = [];
+  for (const it of p.pago.intentos) {
+    if (!it.sesionId) continue;
+    const s = await onvo.obtenerSesion(cfg, it.sesionId);
+    if (s.mode && s.mode !== cfg.modo) { incidencias.push({ tipo: 'modo_incorrecto', clave: 'modo-' + it.sesionId, detalle: `Sesión ${it.sesionId} en modo ${s.mode}` }); continue; }
+    estadosSesion[it.sesionId] = s.status || it.estado;
+    if (s.paymentIntentId) sesionDeIntento.set(s.paymentIntentId, it.sesionId);
+  }
+  const candidatos = new Set(sesionDeIntento.keys());
+  if (pista.paymentIntentId) candidatos.add(pista.paymentIntentId);
+  if (p.pago.paymentIntentId) candidatos.add(p.pago.paymentIntentId);
+
+  const exitos = [];
+  let procesando = false;
+  let fallo = null;
+  for (const piId of candidatos) {
+    const pi = await onvo.obtenerIntento(cfg, piId);
+    const ligado = sesionDeIntento.has(piId) || piId === p.pago.paymentIntentId || (pi.metadata && pi.metadata.pedidoId === p.id);
+    if (!ligado) { log('intento_no_ligado', { pedido: id, intento: piId }); continue; }
+    if (pi.mode && pi.mode !== cfg.modo) { incidencias.push({ tipo: 'modo_incorrecto', clave: 'modo-' + piId, detalle: `Pago ${piId} en modo ${pi.mode}` }); continue; }
+    const moneda = String(pi.currency || '').toUpperCase();
+    const recibido = typeof pi.receivedAmount === 'number' && pi.receivedAmount > 0 ? pi.receivedAmount : pi.amount;
+    if (pi.status === 'succeeded') {
+      if (pi.amount === esperado && recibido === esperado && moneda === MONEDA) {
+        exitos.push({ piId, sesionId: sesionDeIntento.get(piId) || null, monto: pi.amount, moneda });
+      } else {
+        incidencias.push({ tipo: 'monto_no_coincide', clave: 'monto-' + piId, detalle: `Pago ${piId}: ${pi.amount} ${moneda} (recibido ${recibido}); se esperaba ${esperado} ${MONEDA}. No se emitió la tarjeta.` });
+      }
+    } else if (['refunded', 'partially_refunded'].includes(pi.status)) {
+      incidencias.push({ tipo: 'reembolsado_antes_de_emitir', clave: 'reemb-' + piId, detalle: `Pago ${piId} figura como ${pi.status}. No se emitió la tarjeta.` });
+    } else if (['processing', 'requires_capture', 'requires_action'].includes(pi.status)) {
+      procesando = true;
+    } else if (['failed', 'canceled', 'requires_payment_method'].includes(pi.status) && pi.lastPaymentError) {
+      fallo = String(pi.lastPaymentError.message || pi.lastPaymentError.code || 'rechazado').slice(0, 200);
+    }
+  }
+
+  const ahora = new Date().toISOString();
+  p = await db.modificar(id, (x) => {
+    x.pago.intentos = x.pago.intentos.map((i) => (i.sesionId && estadosSesion[i.sesionId] ? { ...i, estado: estadosSesion[i.sesionId] } : i));
+    x.pago.verificadoEn = ahora;
+    if (x.estado === 'pendiente' && !exitos.length) {
+      if (incidencias.length) x.pago.estado = 'revision';
+      else if (procesando) x.pago.estado = 'procesando';
+      else if (fallo && x.pago.estado !== 'revision') { x.pago.estado = 'fallido'; x.pago.ultimoError = fallo; }
+    }
+    agregarIncidencias(x, incidencias);
+    return x;
+  });
+  // Índice intento → pedido para todos los intentos ligados (así los webhooks de fallo, proceso,
+  // reembolso o disputa encuentran el pedido aunque ONVO no copie la metadata al intento).
+  for (const piId of new Set([...sesionDeIntento.keys(), ...exitos.map((e) => e.piId)])) await db.claveGuardar(KPI(piId), id);
+  if (!exitos.length) return { pedido: p, resultado: 'sin_pago' };
+
+  const distintos = [...new Set(exitos.map((e) => e.piId))];
+  const elegido = exitos.find((e) => e.piId === p.pago.paymentIntentId) || exitos[0];
+  let resultado = 'ya_pagado';
+  if (p.estado === 'pendiente') {
+    const { pedido, emitida } = await emitirTarjeta(id, {
+      confirmadoPor: 'onvo',
+      cambios: (x) => ({
+        pago: { ...x.pago, estado: 'pagado', paymentIntentId: elegido.piId, sesionPagada: elegido.sesionId, monto: elegido.monto, moneda: elegido.moneda, confirmadoEn: ahora },
+      }),
+    });
+    p = pedido;
+    if (emitida) {
+      resultado = 'emitida';
+      log('tarjeta_emitida', { pedido: id, intento: elegido.piId, modo: p.modo });
+      await entregar(p);
+    }
+  }
+  // Cobros que no son el que generó la tarjeta → incidencia (sin reembolsar ni emitir otra tarjeta).
+  const otros = p.estado === 'cancelado' ? distintos : distintos.filter((pi) => pi !== p.pago?.paymentIntentId);
+  if (otros.length) {
+    const tipo = p.estado === 'cancelado' ? 'pago_en_pedido_cancelado' : 'cobro_duplicado';
+    p = await db.modificar(id, (x) => agregarIncidencias(x, otros.map((pi) => ({
+      tipo, clave: tipo + '-' + pi,
+      detalle: `ONVO registra un pago exitoso adicional (${pi}) para este pedido. No se emitió otra tarjeta ni se reembolsó: revísalo en ONVO.`,
+    })))) || p;
+    log('incidencia_cobro', { pedido: id, tipo, intentos: otros.join(',') });
+  }
+  if (resultado === 'ya_pagado') await reintentarCorreoSiFalta(p);
+  return { pedido: await db.obtener(id), resultado };
+}
+
+function agregarIncidencias(x, lista) {
+  if (!lista.length) return x;
+  x.incidencias ||= [];
+  for (const inc of lista) {
+    if (x.incidencias.some((i) => i.clave === inc.clave)) continue;
+    x.incidencias.push({ ...inc, creada: new Date().toISOString() });
+  }
+  return x;
+}
+
+// Envía la tarjeta y avisa al spa. Si el correo falla, el pago y la tarjeta siguen confirmados:
+// queda marcado como "fallido" y se reintenta (con la misma clave de idempotencia).
+async function entregar(p) {
+  try {
+    await enviarTarjeta(p);
+  } catch (e) {
+    log('correo_tarjeta_fallido', { pedido: p.id, error: e.message });
+  }
+  const prueba = p.modo === 'test';
+  const destino = prueba ? (process.env.ONVO_CORREO_PRUEBAS || '').trim() : SPA.correo;
+  if (!destino) return;
+  await enviarCorreo({
+    para: destino,
+    asunto: `${prueba ? '[PRUEBA] ' : ''}Pago con tarjeta recibido · ${p.id} · ${colones(p.total)}`,
+    html: correoAvisoSpaTarjeta(p),
+    responderA: p.comprador.correo,
+    idempotencia: `aviso-spa-${p.id}`,
+  }).catch((e) => log('aviso_spa_fallido', { pedido: p.id, error: e.message }));
+}
+
+// Reintento AUTOMÁTICO del correo (misma clave de idempotencia). Solo dentro de las primeras
+// 23 horas del envío: la clave de Resend dura 24 h; después, un reintento podría duplicar un
+// correo que sí salió. Pasado ese plazo solo se reenvía a mano desde el panel («Reenviar correo»).
+export const VENTANA_REINTENTO_CORREO_MS = 23 * 3600 * 1000;
+async function reintentarCorreoSiFalta(p) {
+  const c = p.correoTarjeta;
+  if (p.estado !== 'pagado' || !c || !['pendiente', 'fallido'].includes(c.estado) || (c.intentos || 0) >= 5) return;
+  if (c.ultimoIntento && Date.now() - Date.parse(c.ultimoIntento) < 60_000) return;
+  if (c.primerIntento && Date.now() - Date.parse(c.primerIntento) > VENTANA_REINTENTO_CORREO_MS) return;
+  try { await enviarTarjeta(p); } catch (e) { log('correo_tarjeta_fallido', { pedido: p.id, error: e.message }); }
+}
+
+// ---------- 3. Estado para el cliente (página de regreso) ----------
+export function estadoVisible(p) {
+  if (p.metodo !== 'tarjeta') return { pendiente: 'pendiente_pago', cancelado: 'cancelado' }[p.estado] || 'pagado';
+  const disputas = Object.values(p.disputas || {});
+  if (disputas.some((d) => ['needs_response', 'under_review'].includes(d.status))) return 'en_disputa';
+  const reembolsado = Object.values(p.reembolsos || {}).filter((r) => r.status === 'succeeded').reduce((t, r) => t + (r.amount || 0), 0);
+  if (reembolsado > 0) return reembolsado >= (p.pago.monto || aMenores(p.total)) ? 'reembolsado' : 'reembolso_parcial';
+  if (p.estado === 'pagado' || p.estado === 'canjeado') return 'pagado';
+  if (p.estado === 'cancelado') return 'cancelado';
+  return p.pago.estado === 'pendiente' ? 'pendiente_pago' : p.pago.estado;
+}
+
+export async function estadoPublico(ref) {
+  if (typeof ref !== 'string' || !/^[A-Za-z0-9_-]{20,40}$/.test(ref)) return null;
+  const id = await db.claveLeer(KREF(ref));
+  let p = id && (await db.obtener(id));
+  if (!p || p.ref !== ref) return null;
+  // Si sigue pendiente, se pregunta a ONVO (como mucho cada 6 s por pedido).
+  if (p.estado === 'pendiente' && p.pago.intentos.some((i) => i.sesionId) && (await db.claveCrear('cert:onvo:consulta:' + id, '1', 6))) {
+    try { p = (await conciliarPedido(id)).pedido; } catch (e) { log('conciliar_error', { pedido: id, error: e.message }); }
+  }
+  const estado = estadoVisible(p);
+  return {
+    pedido: p.id,
+    estado,
+    total: p.total,
+    idioma: p.idioma,
+    prueba: p.modo === 'test',
+    correo: enmascarar(p.comprador.correo),
+    destinatario: p.destinatario.correo ? enmascarar(p.destinatario.correo) : null,
+    puedeReintentar: p.estado === 'pendiente' && ['pendiente_pago', 'fallido', 'cancelado'].includes(estado),
+  };
+}
+
+export async function reintentarPago(ref, req) {
+  if (typeof ref !== 'string' || !/^[A-Za-z0-9_-]{20,40}$/.test(ref)) return null;
+  const id = await db.claveLeer(KREF(ref));
+  const p = id && (await db.obtener(id));
+  if (!p || p.ref !== ref) return null;
+  return enlaceDePago(id, req);
+}
+
+// ---------- 4. Webhooks: registro durable + procesamiento ----------
+// Devuelve el registro guardado del evento ({ estado, ... }). Lanza si no se pudo guardar
+// (el webhook responde error y ONVO lo reintenta).
+export async function registrarEvento(evt) {
+  const registro = {
+    id: evt.id, tipo: evt.type, modo: evt.mode, creado: evt.createdAt || null,
+    recibido: new Date().toISOString(), estado: 'recibido', intentos: 0,
+    objeto: evt.data?.object?.id || null,
+    cuerpo: JSON.stringify(evt).slice(0, 16000),
+  };
+  if (await db.claveCrear(KEVENTO(evt.id), JSON.stringify(registro), 180 * DIA)) {
+    await db.listaAgregar(LISTA_EVENTOS, Date.now(), evt.id);
+    return registro;
+  }
+  const previo = await db.claveLeer(KEVENTO(evt.id));
+  return previo ? JSON.parse(previo) : registro;
+}
+
+export async function marcarEvento(idEvento, estado, detalle = null) {
+  const previo = await db.claveLeer(KEVENTO(idEvento));
+  if (!previo) return;
+  const r = JSON.parse(previo);
+  await db.claveGuardar(KEVENTO(idEvento), JSON.stringify({ ...r, estado, detalle, intentos: (r.intentos || 0) + 1, procesadoEn: new Date().toISOString() }), 180 * DIA);
+}
+
+export async function listarEventos(limite = 50) {
+  const ids = await db.listaLeer(LISTA_EVENTOS, limite);
+  const vals = await db.clavesLeer(ids.map(KEVENTO));
+  return vals.filter(Boolean).map((v) => { const { cuerpo, ...r } = JSON.parse(v); return r; });
+}
+
+export async function reprocesarEvento(idEvento) {
+  const previo = await db.claveLeer(KEVENTO(idEvento));
+  if (!previo) throw new ErrorPedido('Ese evento no existe.');
+  const evt = JSON.parse(JSON.parse(previo).cuerpo);
+  const r = await procesarEvento(evt);
+  await marcarEvento(idEvento, r.estado, r.motivo);
+  return r;
+}
+
+async function pedidoDeIntento(o) {
+  const id = o.id && (await db.claveLeer(KPI(o.id)));
+  if (id) return id;
+  const meta = o.metadata && o.metadata.pedidoId;
+  return typeof meta === 'string' && /^[PT][A-Z0-9]{5}$/.test(meta) && (await db.obtener(meta)) ? meta : null;
+}
+
+// Procesa un evento YA verificado. Devuelve { estado: 'procesado' | 'ignorado', motivo }.
+// Lanza solo ante fallos temporales (ONVO o la base de datos no responden): así ONVO lo reintenta.
+export async function procesarEvento(evt) {
+  const o = (evt.data && evt.data.object) || {};
+  switch (evt.type) {
+    case 'checkout_session.succeeded': {
+      const id = typeof o.id === 'string' && (await db.claveLeer(KS(o.id)));
+      if (!id) return { estado: 'ignorado', motivo: 'sesión que no es de este sitio' };
+      const r = await conciliarPedido(id);
+      return { estado: 'procesado', motivo: `${id}: ${r.resultado}` };
+    }
+    case 'payment_intent.succeeded':
+    case 'payment_intent.processing': {
+      const id = await pedidoDeIntento(o);
+      // Si aún no se sabe el pedido, no pasa nada: checkout_session.succeeded lo concilia.
+      if (!id) return { estado: 'ignorado', motivo: 'intento sin pedido conocido (se concilia con la sesión)' };
+      const r = await conciliarPedido(id, { paymentIntentId: o.id });
+      return { estado: 'procesado', motivo: `${id}: ${r.resultado}` };
+    }
+    case 'payment_intent.failed':
+    case 'payment_intent.canceled': {
+      const id = await pedidoDeIntento(o);
+      if (!id) return { estado: 'ignorado', motivo: 'intento sin pedido conocido' };
+      const nuevo = evt.type === 'payment_intent.failed' ? 'fallido' : 'cancelado';
+      // Un fallo viejo NUNCA revierte un pedido ya pagado (los eventos pueden llegar desordenados).
+      const r = await db.modificar(id, (x) => {
+        if (x.estado !== 'pendiente' || x.pago.estado === 'pagado') return null;
+        x.pago.estado = nuevo;
+        x.pago.ultimoError = o.lastPaymentError ? String(o.lastPaymentError.message || o.lastPaymentError.code || '').slice(0, 200) : null;
+        x.pago.actualizadoEn = new Date().toISOString();
+        return x;
+      });
+      return { estado: 'procesado', motivo: r ? `${id}: ${nuevo}` : `${id}: sin cambios (ya no estaba pendiente)` };
+    }
+    case 'refund.created':
+    case 'refund.succeeded':
+    case 'refund.failed':
+      return guardarObjeto(o, 'reembolsos', evt.type);
+    case 'dispute.created':
+    case 'dispute.updated':
+    case 'dispute.closed':
+      return guardarObjeto(o, 'disputas', evt.type);
+    default:
+      return { estado: 'ignorado', motivo: 'tipo de evento no usado' };
+  }
+}
+
+// Guarda un reembolso o disputa en su pedido. Si llega una versión más vieja (eventos
+// desordenados) no pisa la más nueva. No reembolsa ni anula nada: solo registra y alerta.
+async function guardarObjeto(o, campo, tipo) {
+  const piId = o.paymentIntentId;
+  const id = piId && (await db.claveLeer(KPI(piId)));
+  if (!id) return { estado: 'ignorado', motivo: `${campo}: pago no ligado a un pedido` };
+  const datos = {
+    id: o.id, amount: o.amount, currency: o.currency, status: o.status, reason: o.reason || null,
+    failureReason: o.failureReason || null, responseDueAt: o.responseDueAt || null,
+    createdAt: o.createdAt || null, updatedAt: o.updatedAt || null, ultimoEvento: tipo,
+  };
+  await db.modificar(id, (x) => {
+    x[campo] ||= {};
+    const previo = x[campo][o.id];
+    if (previo && previo.updatedAt && datos.updatedAt && previo.updatedAt > datos.updatedAt) return null;
+    x[campo][o.id] = { ...(previo || {}), ...datos, historial: [...((previo && previo.historial) || []), { tipo, status: o.status, en: new Date().toISOString() }].slice(-20) };
+    return x;
+  });
+  log(campo === 'reembolsos' ? 'reembolso' : 'disputa', { pedido: id, tipo, estado: o.status });
+  return { estado: 'procesado', motivo: `${id}: ${tipo} (${o.status})` };
+}
+
+// Alertas para el panel.
+export function alertas(p) {
+  const a = [];
+  for (const i of p.incidencias || []) a.push(i.detalle);
+  for (const d of Object.values(p.disputas || {})) {
+    if (['needs_response', 'under_review'].includes(d.status)) a.push(`Disputa abierta (${d.status})${d.responseDueAt ? ', responder antes del ' + d.responseDueAt.slice(0, 10) : ''}.`);
+    else if (d.status === 'lost') a.push('Disputa perdida.');
+  }
+  for (const r of Object.values(p.reembolsos || {})) {
+    if (r.status === 'failed') a.push(`Reembolso fallido (${r.failureReason || 'sin motivo'}).`);
+  }
+  if (p.correoTarjeta?.estado === 'fallido') a.push('El correo con la tarjeta no se pudo enviar: usa «Reenviar correo».');
+  if (p.correoTarjeta?.estado === 'revisar') a.push('Resultado del correo incierto (puede que sí haya salido): confirma con el cliente antes de usar «Reenviar correo».');
+  if (p.pago?.estado === 'revision') a.push('Pago en revisión: no coincide con el pedido. No se emitió la tarjeta.');
+  return a;
+}

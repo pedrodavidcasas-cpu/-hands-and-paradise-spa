@@ -1,0 +1,109 @@
+// Pruebas unitarias: montos, firma del webhook y configuración (test/live).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { aMenores, deMenores } from '../api/_lib/pagos/dinero.mjs';
+import { verificarFirma, firmar, configuracion, urlCheckoutValida } from '../api/_lib/pagos/onvo.mjs';
+
+test('conversión de colones a unidades menores', () => {
+  assert.equal(aMenores(25000), 2500000);
+  assert.equal(aMenores(39500), 3950000);
+  assert.equal(aMenores(1), 100);
+  assert.equal(deMenores(6450000), 64500);
+  for (const malo of [0, -5, 1.5, NaN, '25000', null, 10_000_001]) assert.throws(() => aMenores(malo), RangeError);
+  assert.throws(() => deMenores(150), RangeError); // ₡1,50 no existe en los precios del spa
+});
+
+const S = 'whsec_prueba_123';
+const cuerpo = Buffer.from('{"id":"evt_1","type":"payment_intent.succeeded","mode":"test"}');
+const ahora = 1_800_000_000;
+
+test('firma correcta', () => {
+  assert.deepEqual(verificarFirma(cuerpo, firmar(cuerpo, S, ahora), [S], ahora), { ok: true, t: ahora });
+});
+
+test('firma incorrecta, ausente o mal formada', () => {
+  assert.equal(verificarFirma(cuerpo, firmar(cuerpo, 'whsec_otro', ahora), [S], ahora).motivo, 'firma_invalida');
+  assert.equal(verificarFirma(cuerpo, null, [S], ahora).motivo, 'sin_firma');
+  assert.equal(verificarFirma(cuerpo, 'v1=abc', [S], ahora).motivo, 'firma_mal_formada');
+  assert.equal(verificarFirma(cuerpo, `t=${ahora}`, [S], ahora).motivo, 'firma_mal_formada');
+  assert.equal(verificarFirma(cuerpo, firmar(cuerpo, S, ahora), [], ahora).motivo, 'sin_secreto');
+});
+
+test('cuerpo alterado (un solo byte o espacio) invalida la firma', () => {
+  const firma = firmar(cuerpo, S, ahora);
+  const alterado = Buffer.from(cuerpo.toString().replace('"test"', '"live"'));
+  assert.equal(verificarFirma(alterado, firma, [S], ahora).ok, false);
+  assert.equal(verificarFirma(Buffer.from(cuerpo.toString() + ' '), firma, [S], ahora).ok, false);
+});
+
+test('timestamp vencido o del futuro (más de 300 s) se rechaza', () => {
+  assert.equal(verificarFirma(cuerpo, firmar(cuerpo, S, ahora - 301), [S], ahora).motivo, 'fuera_de_tiempo');
+  assert.equal(verificarFirma(cuerpo, firmar(cuerpo, S, ahora + 301), [S], ahora).motivo, 'fuera_de_tiempo');
+  assert.equal(verificarFirma(cuerpo, firmar(cuerpo, S, ahora - 300), [S], ahora).ok, true);
+});
+
+test('rotación: acepta si cualquiera de las firmas v1 coincide, y varios secretos configurados', () => {
+  const nueva = firmar(cuerpo, 'whsec_nuevo', ahora).split(',')[1];
+  const vieja = firmar(cuerpo, S, ahora).split(',')[1];
+  assert.equal(verificarFirma(cuerpo, `t=${ahora},${nueva},${vieja}`, [S], ahora).ok, true);
+  assert.equal(verificarFirma(cuerpo, `t=${ahora},${nueva}`, ['whsec_x', 'whsec_nuevo'], ahora).ok, true);
+});
+
+test('configuración: falla de forma segura y separa test de live', () => {
+  const base = { ONVO_PAYMENTS_ENABLED: 'true', ONVO_MODE: 'test', ONVO_SECRET_KEY: 'onvo_test_secret_key_abc', ONVO_WEBHOOK_SECRET: 'whsec_a' };
+  assert.equal(configuracion(base).habilitado, true);
+  assert.equal(configuracion({}).habilitado, false);
+  assert.equal(configuracion({ ...base, ONVO_PAYMENTS_ENABLED: 'false' }).habilitado, false);
+  assert.equal(configuracion({ ...base, ONVO_SECRET_KEY: 'onvo_live_secret_key_abc' }).habilitado, false, 'llave live en modo test');
+  assert.equal(configuracion({ ...base, ONVO_MODE: 'live', ONVO_SECRET_KEY: 'onvo_live_secret_key_abc', ONVO_WEBHOOK_SECRET: '' }).habilitado, false, 'live sin webhook');
+  assert.equal(configuracion({ ...base, ONVO_MODE: 'live', ONVO_SECRET_KEY: 'onvo_live_secret_key_abc', VERCEL_ENV: 'preview' }).habilitado, false, 'live fuera de producción');
+  assert.equal(configuracion({ ...base, VERCEL_ENV: 'production' }).habilitado, false, 'test en producción');
+  assert.equal(configuracion({ ...base, ONVO_MODE: 'live', ONVO_SECRET_KEY: 'onvo_live_secret_key_abc', VERCEL_ENV: 'production' }).habilitado, true);
+  assert.equal(configuracion({ ...base, ONVO_SECRET_KEY: 'onvo_test_publishable_key_abc' }).habilitado, false, 'llave pública no sirve');
+  assert.deepEqual(configuracion({ ...base, ONVO_WEBHOOK_SECRET: 'whsec_a, whsec_b' }).secretos, ['whsec_a', 'whsec_b']);
+});
+
+test('URLs de regreso: Preview usa la URL estable de la rama, nunca el dominio real', async () => {
+  const { urlBase } = await import('../api/_lib/pagos-tarjetas.mjs');
+  const req = (u) => new Request(u);
+  const rama = 'hands-and-paradise-spa-git-pagos-onvo-equipo.vercel.app';
+  assert.equal(urlBase(req('https://x.vercel.app/api'), { VERCEL_ENV: 'preview', VERCEL_BRANCH_URL: rama, VERCEL_URL: 'otro-abc123.vercel.app' }), 'https://' + rama);
+  assert.equal(urlBase(req('https://x.vercel.app/api'), { VERCEL_ENV: 'preview', VERCEL_URL: 'proy-abc123.vercel.app' }), 'https://proy-abc123.vercel.app');
+  // SITIO_URL con el dominio real se ignora fuera de producción
+  assert.equal(urlBase(req('https://x.vercel.app/api'), { VERCEL_ENV: 'preview', VERCEL_BRANCH_URL: rama, SITIO_URL: 'https://handsandparadisespa.com' }), 'https://' + rama);
+  assert.equal(urlBase(req('https://handsandparadisespa.com/api'), { VERCEL_ENV: 'production', VERCEL_BRANCH_URL: rama }), 'https://handsandparadisespa.com');
+  assert.equal(urlBase(req('http://localhost:3000/api'), {}), 'http://localhost:3000');
+  assert.throws(() => urlBase(req('https://handsandparadisespa.com/api'), { VERCEL_ENV: 'preview' }));
+  assert.throws(() => urlBase(req('https://malo.com/api'), { VERCEL_ENV: 'preview', VERCEL_BRANCH_URL: 'malo.com' }));
+});
+
+test('base de datos: en Preview usa PREVIEW_KV_* (separada); en producción la ignora', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const ver = (env) => execFileSync(process.execPath, ['-e', "import('./api/_lib/almacen.mjs').then(m=>console.log(m.NOMBRE_ALMACEN+'|'+m.ALMACEN_PREVIEW))"], {
+    env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, ...env }, cwd: new URL('..', import.meta.url),
+  }).toString().trim();
+  const real = { CERTIFICADOS_SPA_KV_REST_API_URL: 'https://real.upstash.io', CERTIFICADOS_SPA_KV_REST_API_TOKEN: 't1' };
+  const pruebas = { PREVIEW_KV_REST_API_URL: 'https://pruebas.upstash.io', PREVIEW_KV_REST_API_TOKEN: 't2' };
+  assert.equal(ver({ ...real, ...pruebas, VERCEL_ENV: 'preview' }), 'PREVIEW|true');
+  assert.equal(ver({ ...real, ...pruebas, VERCEL_ENV: 'production' }), 'CERTIFICADOS_SPA|false');
+  assert.equal(ver({ ...real, VERCEL_ENV: 'preview' }), 'CERTIFICADOS_SPA|false');
+  assert.equal(ver({ ...real, PREVIEW_KV_REST_API_URL: 'https://pruebas.upstash.io', VERCEL_ENV: 'preview' }), 'CERTIFICADOS_SPA|false', 'sin token no se mezcla');
+});
+
+test('en Preview sin base separada, el pago con tarjeta queda apagado', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const ver = (env) => execFileSync(process.execPath, ['-e', "import('./api/_lib/pagos-tarjetas.mjs').then(m=>console.log(m.configuracion().habilitado))"], {
+    env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, ONVO_PAYMENTS_ENABLED: 'true', ONVO_MODE: 'test', ONVO_SECRET_KEY: 'onvo_test_secret_key_x', CERTIFICADOS_SPA_KV_REST_API_URL: 'https://real.upstash.io', CERTIFICADOS_SPA_KV_REST_API_TOKEN: 't1', ...env },
+    cwd: new URL('..', import.meta.url),
+  }).toString().trim();
+  assert.equal(ver({ VERCEL_ENV: 'preview' }), 'false');
+  assert.equal(ver({ VERCEL_ENV: 'preview', PREVIEW_KV_REST_API_URL: 'https://pruebas.upstash.io', PREVIEW_KV_REST_API_TOKEN: 't2' }), 'true');
+});
+
+test('solo se redirige a páginas de pago de ONVO', () => {
+  assert.equal(urlCheckoutValida('https://checkout.onvopay.com/pay/abc'), true);
+  assert.equal(urlCheckoutValida('http://checkout.onvopay.com/pay/abc'), false);
+  assert.equal(urlCheckoutValida('https://onvopay.com.malo.com/pay'), false);
+  assert.equal(urlCheckoutValida('javascript:alert(1)'), false);
+  assert.equal(urlCheckoutValida(undefined), false);
+});

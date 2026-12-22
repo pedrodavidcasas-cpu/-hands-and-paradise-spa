@@ -3,17 +3,29 @@
 //   .datos/correos/ como .html (y sus adjuntos) para revisarlo.
 // - En producción: Resend (https://resend.com), con RESEND_API_KEY y CORREO_REMITENTE.
 import { writeFile, mkdir } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
 
 export const MODO_CORREO = process.env.RESEND_API_KEY ? 'resend' : 'local';
 const REMITENTE = process.env.CORREO_REMITENTE || 'Hands and Paradise Spa <regalos@handsandparadisespa.com>';
 
-const carpeta = new URL('../../.datos/correos/', import.meta.url);
+const carpeta = process.env.CERT_DATOS_DIR
+  ? new URL('correos/', pathToFileURL(process.env.CERT_DATOS_DIR.replace(/[\\/]*$/, '/')))
+  : new URL('../../.datos/correos/', import.meta.url);
 
-export async function enviarCorreo({ para, asunto, html, adjuntos = [], responderA }) {
+// idempotencia (opcional): Resend guarda la clave 24 horas. Dentro de ese plazo, repetir la misma
+// clave con el MISMO contenido devuelve la respuesta original sin enviar otra vez; con contenido
+// distinto responde 409 invalid_idempotent_request; si la primera sigue en curso, 409
+// concurrent_idempotent_requests. Pasadas 24 h la clave se olvida y se enviaría de nuevo.
+export async function enviarCorreo({ para, asunto, html, adjuntos = [], responderA, idempotencia }) {
   if (MODO_CORREO === 'resend') {
     const r = await fetch('https://api.resend.com/emails', {
       method: 'POST',
-      headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY, 'Content-Type': 'application/json' },
+      headers: {
+        Authorization: 'Bearer ' + process.env.RESEND_API_KEY,
+        'Content-Type': 'application/json',
+        ...(idempotencia ? { 'Idempotency-Key': String(idempotencia).slice(0, 256) } : {}),
+      },
+      signal: AbortSignal.timeout(15000),
       body: JSON.stringify({
         from: REMITENTE,
         to: [para],
@@ -24,7 +36,15 @@ export async function enviarCorreo({ para, asunto, html, adjuntos = [], responde
         attachments: adjuntos.map((a) => ({ filename: a.nombre, content: a.contenido.toString('base64') })),
       }),
     });
-    if (!r.ok) throw new Error('Resend ' + r.status + ': ' + (await r.text()).slice(0, 200));
+    if (!r.ok) {
+      const texto = (await r.text()).slice(0, 300);
+      let nombre = null;
+      try { nombre = JSON.parse(texto).name || null; } catch {}
+      const e = new Error('Resend ' + r.status + ': ' + texto.slice(0, 200));
+      e.estado = r.status;
+      e.codigo = nombre; // p. ej. concurrent_idempotent_requests, invalid_idempotent_request
+      throw e;
+    }
     return;
   }
   await mkdir(carpeta, { recursive: true });

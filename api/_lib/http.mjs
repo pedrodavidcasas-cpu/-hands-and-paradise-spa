@@ -1,6 +1,6 @@
 // Utilidades para las funciones (formato Web estándar: Request → Response).
 import { timingSafeEqual } from 'node:crypto';
-import { fallosClave, registrarFalloClave, borrarFallosClave } from './almacen.mjs';
+import { fallosClave, registrarFalloClave, borrarFallosClave, contar } from './almacen.mjs';
 
 export const json = (datos, estado = 200, extra = {}) =>
   new Response(JSON.stringify(datos), {
@@ -41,4 +41,14 @@ export async function verificarClave(req) {
   const n = await registrarFalloClave(ip, BLOQUEO_MIN * 60);
   const quedan = MAX_FALLOS - n;
   return json({ error: quedan > 0 ? `Clave incorrecta. Te quedan ${quedan} intento${quedan === 1 ? '' : 's'}.` : `Clave incorrecta. Por seguridad, el panel queda bloqueado ${BLOQUEO_MIN} minutos.` }, quedan > 0 ? 401 : 429);
+}
+
+export const ipDe = (req) => (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'local';
+
+// Límite de solicitudes por IP en endpoints públicos. Devuelve null si puede seguir,
+// o la respuesta 429 que hay que enviar.
+export async function limitar(req, nombre, maximo, ventanaSeg) {
+  const n = await contar(`cert:limite:${nombre}:${ipDe(req)}`, ventanaSeg);
+  if (n <= maximo) return null;
+  return json({ error: 'Demasiadas solicitudes. Espera un momento e inténtalo de nuevo. / Too many requests, please wait a moment.' }, 429, { 'Retry-After': String(ventanaSeg) });
 }

@@ -3,7 +3,7 @@
 // código y se envía el PDF) → la persona lo usa en el spa (canjeado).
 // La tarjeta NO existe ni se envía hasta que el spa confirma el pago.
 // Los correos al cliente van en su idioma; el aviso al spa, siempre en español.
-import { randomInt } from 'node:crypto';
+import { randomInt, randomBytes } from 'node:crypto';
 import { POR_ID, MAX_SERVICIOS, VIGENCIA_MESES, SINPE, SPA, colones, enIdioma } from './catalogo.mjs';
 import { disenoPorId, disenosDisponibles } from './disenos.mjs';
 import { maquetarMensaje, maquetar, textoServicios } from '../../certificados/js/maquetar.mjs';
@@ -37,7 +37,10 @@ const ERR = {
   },
 };
 
-export async function crearPedido(entrada) {
+// opciones.metodo: 'sinpe' (por defecto, flujo de siempre) o 'tarjeta' (ONVO: sin instrucciones
+// de SINPE; la tarjeta se emite sola cuando ONVO confirma el pago). opciones.modo: 'test' | 'live'.
+export async function crearPedido(entrada, opciones = {}) {
+  const metodo = opciones.metodo === 'tarjeta' ? 'tarjeta' : 'sinpe';
   const idioma = entrada.idioma === 'en' ? 'en' : 'es';
   const E = ERR[idioma];
   if (entrada.web) throw new ErrorPedido(E.bot); // trampa para bots
@@ -94,13 +97,23 @@ export async function crearPedido(entrada) {
     total,
     comprador,
     destinatario: { correo: correoDestino || null },
+    metodo,
   };
+  if (metodo === 'tarjeta') {
+    datos.modo = opciones.modo === 'live' ? 'live' : 'test';
+    // Referencia pública (no adivinable) para que el cliente consulte el estado de SU pago.
+    datos.ref = randomBytes(18).toString('base64url');
+    datos.pago = { proveedor: 'onvo', estado: 'pendiente', intentos: [] };
+  }
+  // Los pedidos de prueba empiezan con T (pagos de Sandbox): nunca se confunden con ventas reales.
+  const prefijo = datos.modo === 'test' ? 'T' : 'P';
   let pedido;
   for (let i = 0; i < 5 && !pedido; i++) {
-    const p = { id: 'P' + aleatorio(5), ...datos };
+    const p = { id: prefijo + aleatorio(5), ...datos };
     if (await db.crear(p)) pedido = p;
   }
   if (!pedido) throw new Error('No se pudo crear el número de pedido');
+  if (metodo === 'tarjeta') return pedido; // el aviso al spa se envía cuando ONVO confirma el pago
 
   // Avisos (si fallan, el pedido igual queda creado).
   const T = TEXTOS[idioma];
@@ -126,46 +139,97 @@ export const fechaCorta = (iso, idioma = 'es') => {
   return [`${d}/${m}/${a}`, `${d}/${m}/${a.slice(2)}`];
 };
 
-export const datosTarjeta = (p) => ({ ...p, servicios: p.serviciosTexto, vence: p.vence ? fechaCorta(p.vence, p.idioma) : null });
+export const datosTarjeta = (p) => ({ ...p, servicios: p.serviciosTexto, vence: p.vence ? fechaCorta(p.vence, p.idioma) : null, prueba: p.modo === 'test' });
 
-export async function confirmarPago(id, confirmadoPor = 'spa') {
-  const p = await db.obtener(id);
-  if (!p) throw new ErrorPedido('Ese pedido no existe.');
-  if (p.estado !== 'pendiente') throw new ErrorPedido(`Este pedido ya está ${p.estado}.`);
-
+// Emite la tarjeta de un pedido UNA sola vez: reserva un código único y pasa el pedido a "pagado"
+// de forma atómica (si dos confirmaciones llegan juntas, solo una gana y la otra libera su código).
+// cambios(p) agrega datos del pago. Devuelve { pedido, emitida }.
+export async function emitirTarjeta(id, { confirmadoPor, cambios = () => ({}), puede = (p) => p.estado === 'pendiente' }) {
+  const p0 = await db.obtener(id);
+  if (!p0) throw new ErrorPedido('Ese pedido no existe.');
+  if (!puede(p0)) return { pedido: p0, emitida: false };
+  const prefijo = p0.modo === 'test' ? 'PRUEBA-' : 'HP-';
   let codigo;
   for (let i = 0; i < 8 && !codigo; i++) {
-    const c = 'HP-' + aleatorio(5);
+    const c = prefijo + aleatorio(5);
     if (await db.reservarCodigo(c, id)) codigo = c;
   }
   if (!codigo) throw new Error('No se pudo generar un código único');
   const ahora = new Date().toISOString();
-  const pagado = await db.actualizar(id, 'pendiente', {
-    estado: 'pagado', codigo, pagadoEn: ahora, confirmadoPor, vence: sumarMeses(ahora, VIGENCIA_MESES),
-  });
-  if (!pagado) throw new ErrorPedido('Otra persona ya confirmó este pedido.');
-  await enviarTarjeta(pagado);
-  return pagado;
+  const pagado = await db.modificar(id, (p) => (puede(p) ? {
+    ...p, ...cambios(p), estado: 'pagado', codigo, pagadoEn: ahora, confirmadoPor, vence: sumarMeses(ahora, VIGENCIA_MESES),
+    correoTarjeta: { estado: 'pendiente', envio: 1, intentos: 0 },
+  } : null));
+  if (!pagado) {
+    await db.liberarCodigo(codigo, id);
+    return { pedido: await db.obtener(id), emitida: false };
+  }
+  return { pedido: pagado, emitida: true };
 }
 
-export async function enviarTarjeta(p) {
+export async function confirmarPago(id, confirmadoPor = 'spa') {
+  const p = await db.obtener(id);
+  if (!p) throw new ErrorPedido('Ese pedido no existe.');
+  if (p.metodo === 'tarjeta') throw new ErrorPedido('Este pedido es de pago con tarjeta: se confirma solo con ONVO (usa «Verificar pago con ONVO»).');
+  if (p.estado !== 'pendiente') throw new ErrorPedido(`Este pedido ya está ${p.estado}.`);
+  const { pedido, emitida } = await emitirTarjeta(id, { confirmadoPor });
+  if (!emitida) throw new ErrorPedido('Otra persona ya confirmó este pedido.');
+  await enviarTarjeta(pedido);
+  return pedido;
+}
+
+// Envía la tarjeta (PDF) al comprador y, si lo pidió, a quien recibe el regalo.
+// - Guarda el estado del envío en el pedido (correoTarjeta) sin tocar el pago ni el código.
+// - nuevoEnvio=false (reintentos automáticos) usa la misma clave de idempotencia de Resend:
+//   si un envío anterior sí salió, Resend no lo repite. nuevoEnvio=true (botón «Reenviar») sí reenvía.
+// - Pedidos de PRUEBA (Sandbox): los correos solo van a ONVO_CORREO_PRUEBAS, nunca a clientes;
+//   si no está configurado, no se envía nada.
+export async function enviarTarjeta(p, { nuevoEnvio = false } = {}) {
   const T = TEXTOS[p.idioma || 'es'];
+  const prev = p.correoTarjeta || {};
+  const envio = nuevoEnvio ? (prev.envio || 0) + 1 : prev.envio || 1;
+  // Cada "envío" (número) tiene su propia clave de idempotencia y su hora de inicio.
+  const primerIntento = nuevoEnvio || !prev.primerIntento ? new Date().toISOString() : prev.primerIntento;
+  const prueba = p.modo === 'test';
+  const destinoPrueba = (process.env.ONVO_CORREO_PRUEBAS || '').trim();
+  const registrar = (cambios) =>
+    db.modificar(p.id, (x) => ({ ...x, correoTarjeta: { ...(x.correoTarjeta || {}), envio, primerIntento, ...cambios, intentos: ((x.correoTarjeta || {}).intentos || 0) + 1, ultimoIntento: new Date().toISOString() } }));
+
+  if (prueba && !correoValido(destinoPrueba)) {
+    await registrar({ estado: 'omitido_prueba', error: null });
+    return;
+  }
   const pdf = await generarPdf(datosTarjeta(p));
   const adjuntos = [{ nombre: `${T.archivo}-${p.codigo}.pdf`, contenido: pdf }];
+  const dirigir = (correo) => (prueba ? destinoPrueba : correo);
+  const asunto = (a) => (prueba ? '[PRUEBA - NO VÁLIDA] ' + a : a);
   const envios = [];
   if (p.destinatario.correo) {
-    envios.push(enviarCorreo({ para: p.destinatario.correo, asunto: T.asuntoRegalo(p), html: correoRegalo(p), adjuntos, responderA: SPA.correo }));
+    envios.push(enviarCorreo({ para: dirigir(p.destinatario.correo), asunto: asunto(T.asuntoRegalo(p)), html: correoRegalo(p), adjuntos, responderA: SPA.correo, idempotencia: `tarjeta-${p.id}-${envio}-destinatario` }));
   }
-  envios.push(enviarCorreo({ para: p.comprador.correo, asunto: T.asuntoLista(p), html: correoComprador(p), adjuntos, responderA: SPA.correo }));
+  envios.push(enviarCorreo({ para: dirigir(p.comprador.correo), asunto: asunto(T.asuntoLista(p)), html: correoComprador(p), adjuntos, responderA: SPA.correo, idempotencia: `tarjeta-${p.id}-${envio}-comprador` }));
   const r = await Promise.allSettled(envios);
   const fallos = r.filter((x) => x.status === 'rejected');
-  if (fallos.length) throw new Error('El pago quedó confirmado, pero no se pudo enviar el correo: ' + fallos[0].reason.message);
+  if (fallos.length) {
+    const error = String(fallos[0].reason?.message || fallos[0].reason).slice(0, 300);
+    const codigos = fallos.map((f) => f.reason && f.reason.codigo);
+    // concurrent_idempotent_requests: otro envío con la misma clave sigue en curso → no es un fallo,
+    // se vuelve a consultar más tarde. invalid_idempotent_request: esa clave ya se usó con otro
+    // contenido en las últimas 24 h → puede que el correo SÍ haya salido: no se reintenta solo.
+    const estado = codigos.includes('invalid_idempotent_request') ? 'revisar'
+      : codigos.every((c) => c === 'concurrent_idempotent_requests') ? 'pendiente' : 'fallido';
+    await registrar({ estado, error }).catch(() => {});
+    throw new Error('El pago quedó confirmado, pero no se pudo enviar el correo: ' + error);
+  }
+  await registrar({ estado: 'enviado', enviadoEn: new Date().toISOString(), error: null });
 }
 
 export async function canjear(codigo) {
   const id = await db.idPorCodigo(String(codigo || '').trim().toUpperCase());
   const p = id && (await db.obtener(id));
   if (!p) throw new ErrorPedido('Ese código no existe.');
+  if (p.codigo !== String(codigo || '').trim().toUpperCase()) throw new ErrorPedido('Ese código no existe.');
+  if (p.modo === 'test') throw new ErrorPedido('Este código es de una compra de PRUEBA: no es válido.');
   if (p.estado === 'canjeado') throw new ErrorPedido(`Este código ya se usó el ${new Date(p.canjeadoEn).toLocaleDateString('es-CR')}.`);
   if (p.estado !== 'pagado') throw new ErrorPedido('Este código no está activo.');
   const hoyCR = new Date(Date.now() - 6 * 3600 * 1000).toISOString().slice(0, 10);
@@ -266,6 +330,15 @@ function correoAvisoSpa(p) {
 <ul style="padding-left:18px">${listaServicios(p, 'nombreEs', 'es')}</ul>
 <p>Para: <b>${esc(p.para)}</b><br>De: <b>${esc(p.de)}</b><br>Diseño: ${esc(disenoPorId(p.diseno)?.nombre)}${p.idioma === 'en' ? ' (tarjeta en inglés)' : ''}</p>
 <p>Comprador: ${esc(p.comprador.nombre)} · ${esc(p.comprador.correo)} · WhatsApp ${esc(p.comprador.telefono)}${p.destinatario.correo ? `<br>Enviar la tarjeta a: ${esc(p.destinatario.correo)}` : ''}</p>`);
+}
+
+// Aviso al spa cuando ONVO confirma un pago con tarjeta (siempre en español).
+export function correoAvisoSpaTarjeta(p) {
+  return marco(`<h2 style="margin:0 0 8px;font:600 20px Georgia,serif">${p.modo === 'test' ? '[PRUEBA] ' : ''}Pago con tarjeta recibido · ${p.id}</h2>
+<p><b>${colones(p.total)}</b> pagados con tarjeta (ONVO). La tarjeta <b>${esc(p.codigo)}</b> se generó y se envió sola; no hay que confirmar nada.</p>
+<ul style="padding-left:18px">${listaServicios(p, 'nombreEs', 'es')}</ul>
+<p>Para: <b>${esc(p.para)}</b><br>De: <b>${esc(p.de)}</b><br>Diseño: ${esc(disenoPorId(p.diseno)?.nombre)}${p.idioma === 'en' ? ' (tarjeta en inglés)' : ''}</p>
+<p>Comprador: ${esc(p.comprador.nombre)} · ${esc(p.comprador.correo)} · WhatsApp ${esc(p.comprador.telefono)}<br>Pago ONVO: ${esc(p.pago?.paymentIntentId || '')}</p>`);
 }
 
 const comoUsar = (p, T) => `<p>${T.comoUsar(p)}</p>

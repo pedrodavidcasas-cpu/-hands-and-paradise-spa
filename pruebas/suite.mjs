@@ -1,0 +1,546 @@
+// Pruebas de integración del pago con tarjeta (ONVO) y regresión de SINPE.
+// Se ejecutan dos veces: con el almacén local (archivo) y con Upstash simulado (como en producción).
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomUUID, randomBytes } from 'node:crypto';
+import { crearSimuladores } from './simuladores.mjs';
+
+export function suite({ almacen }) {
+  const dir = mkdtempSync(join(tmpdir(), 'hp-pruebas-'));
+  Object.assign(process.env, {
+    CERT_DATOS_DIR: dir,
+    RESEND_API_KEY: 're_simulado',
+    CERT_CLAVE_ADMIN: 'clave-de-prueba-123',
+    ONVO_PAYMENTS_ENABLED: 'true',
+    ONVO_MODE: 'test',
+    ONVO_SECRET_KEY: 'onvo_test_secret_key_simulada',
+    ONVO_WEBHOOK_SECRET: 'whsec_simulado',
+    ONVO_CORREO_PRUEBAS: 'pruebas@example.com',
+  });
+  for (const k of ['VERCEL_ENV', 'VERCEL_URL', 'VERCEL_BRANCH_URL', 'SITIO_URL', 'ONVO_ACCOUNT_ID', 'KV_REST_API_URL', 'UPSTASH_REDIS_REST_URL']) delete process.env[k];
+  if (almacen === 'upstash') {
+    process.env.CERTIFICADOS_SPA_KV_REST_API_URL = 'https://redis.simulado';
+    process.env.CERTIFICADOS_SPA_KV_REST_API_TOKEN = 'token-simulado';
+  } else {
+    delete process.env.CERTIFICADOS_SPA_KV_REST_API_URL;
+    delete process.env.CERTIFICADOS_SPA_KV_REST_API_TOKEN;
+  }
+
+  let sim, db, pedidos, pagos, onvoMod, rutaTarjeta, rutaEstado, rutaReintentar, rutaWebhook, rutaPedido, rutaAdmin, rutaCatalogo;
+  before(async () => {
+    sim = crearSimuladores();
+    db = await import('../api/_lib/almacen.mjs');
+    assert.equal(db.MODO_ALMACEN, almacen);
+    pedidos = await import('../api/_lib/pedidos.mjs');
+    pagos = await import('../api/_lib/pagos-tarjetas.mjs');
+    onvoMod = await import('../api/_lib/pagos/onvo.mjs');
+    rutaTarjeta = (await import('../api/pagos/tarjeta-regalo.mjs')).POST;
+    rutaEstado = (await import('../api/pagos/estado.mjs')).GET;
+    rutaReintentar = (await import('../api/pagos/reintentar.mjs')).POST;
+    rutaWebhook = (await import('../api/webhooks/onvo.mjs')).POST;
+    rutaPedido = (await import('../api/certificados/pedido.mjs')).POST;
+    rutaAdmin = (await import('../api/certificados/admin.mjs')).POST;
+    rutaCatalogo = (await import('../api/certificados/catalogo.mjs')).GET;
+  });
+  after(() => { sim.restaurar(); rmSync(dir, { recursive: true, force: true }); });
+
+  // ---------- ayudantes ----------
+  const ip = () => '10.' + [0, 0, 0].map(() => Math.floor(Math.random() * 250)).join('.');
+  const entrada = (extra = {}) => ({
+    idioma: 'es', diseno: 'ocasion-especial',
+    servicios: [{ id: 'relajante-80', cantidad: 1 }, { id: 'limpieza', cantidad: 1 }], // ₡39.500 + ₡25.000
+    para: 'Ana', de: 'Luis', mensaje: 'Feliz día',
+    comprador: { nombre: 'Luis Prueba', correo: 'luis@example.com', telefono: '88888888' },
+    destinatario: { correo: 'ana@example.com' },
+    claveIdempotencia: randomUUID(),
+    ...extra,
+  });
+  const TOTAL = 64500;
+  async function llamar(ruta, { metodo = 'POST', cuerpo, url = 'http://localhost:3000/api/x', cabeceras = {} } = {}) {
+    const r = await ruta(new Request(url, {
+      method: metodo,
+      headers: { 'content-type': 'application/json', 'x-forwarded-for': ip(), ...cabeceras },
+      body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
+    }));
+    return { status: r.status, d: await r.json() };
+  }
+  const iniciar = (e = entrada()) => llamar(rutaTarjeta, { cuerpo: e });
+  const pedidoDeRef = async (ref) => db.obtener(await db.claveLeer('cert:ref:' + ref));
+  const sesionDe = (p) => p.pago.intentos.filter((i) => i.sesionId).at(-1).sesionId;
+  const evento = (type, object, extra = {}) => ({
+    id: 'evt_' + randomBytes(8).toString('hex'), object: 'event', createdAt: new Date().toISOString(),
+    mode: 'test', accountId: 'acc_simulada', type, data: { object }, ...extra,
+  });
+  async function webhook(evt, { secreto = 'whsec_simulado', t, firma } = {}) {
+    const cuerpo = JSON.stringify(evt);
+    const r = await rutaWebhook(new Request('http://localhost:3000/api/webhooks/onvo', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-onvo-signature': firma ?? onvoMod.firmar(cuerpo, secreto, t) },
+      body: cuerpo,
+    }));
+    return { status: r.status, d: await r.json() };
+  }
+  const sesionExitosa = (s, pi) => evento('checkout_session.succeeded', { id: s, status: 'complete', paymentStatus: 'paid', paymentIntentId: pi.id });
+  const intentoEvt = (tipo, pi) => evento(tipo, { ...pi });
+  // Crea un pedido con tarjeta y simula que el cliente pagó en ONVO.
+  async function pedidoPagado(opciones = {}) {
+    const { d } = await iniciar();
+    let p = await pedidoDeRef(d.ref);
+    const s = sesionDe(p);
+    const pi = sim.onvo.pagar(s, opciones);
+    return { ref: d.ref, id: p.id, s, pi };
+  }
+
+  // ---------- creación del pago ----------
+  test('crea pedido pendiente y sesión de checkout con precios del servidor', async () => {
+    const antes = sim.correo.enviados.length;
+    const { status, d } = await iniciar();
+    assert.equal(status, 200);
+    assert.ok(onvoMod.urlCheckoutValida(d.url));
+    const p = await pedidoDeRef(d.ref);
+    assert.match(p.id, /^T[A-Z0-9]{5}$/, 'los pedidos de prueba empiezan con T');
+    assert.equal(p.metodo, 'tarjeta');
+    assert.equal(p.modo, 'test');
+    assert.equal(p.estado, 'pendiente');
+    assert.equal(p.total, TOTAL);
+    const b = sim.onvo.creaciones.at(-1);
+    assert.deepEqual(b.lineItems.map((i) => [i.quantity, i.unitAmount, i.currency]), [[1, 3950000, 'CRC'], [1, 2500000, 'CRC']]);
+    assert.equal(b.metadata.pedidoId, p.id);
+    assert.equal(b.customerEmail, 'luis@example.com');
+    assert.equal(b.redirectUrl, `http://localhost:3000/tarjetas-de-regalo/?pago=${encodeURIComponent(p.ref)}`);
+    assert.ok(b.cancelUrl.endsWith('&cancelado=1'));
+    assert.equal(sim.correo.enviados.length, antes, 'no se envían instrucciones de SINPE en pagos con tarjeta');
+  });
+
+  test('ignora precios, totales o descuentos enviados por el navegador', async () => {
+    const { status } = await iniciar(entrada({
+      servicios: [{ id: 'relajante-80', cantidad: 1, precio: 1 }], total: 1, precio: 1, descuento: 99, unitAmount: 100,
+    }));
+    assert.equal(status, 200);
+    const b = sim.onvo.creaciones.at(-1);
+    assert.deepEqual(b.lineItems.map((i) => i.unitAmount), [3950000]);
+  });
+
+  test('rechaza servicios inexistentes y datos inválidos', async () => {
+    assert.equal((await iniciar(entrada({ servicios: [{ id: 'no-existe' }] }))).status, 400);
+    assert.equal((await iniciar(entrada({ comprador: { nombre: 'x', correo: 'malo', telefono: '88888888' } }))).status, 400);
+    assert.equal((await iniciar(entrada({ claveIdempotencia: 'corta' }))).status, 400);
+  });
+
+  test('doble clic / recarga / solicitudes simultáneas: un solo pedido y un solo enlace', async () => {
+    const e = entrada();
+    const n = sim.onvo.creaciones.length;
+    const r = await Promise.all([iniciar(e), iniciar(e), iniciar(e)]);
+    const r4 = await iniciar(e);
+    for (const x of [...r, r4]) assert.equal(x.status, 200, JSON.stringify(x.d));
+    assert.equal(new Set([...r, r4].map((x) => x.d.url)).size, 1);
+    assert.equal(new Set([...r, r4].map((x) => x.d.ref)).size, 1);
+    assert.equal(sim.onvo.creaciones.length, n + 1);
+  });
+
+  test('la redirección por sí sola no confirma nada', async () => {
+    const { d } = await iniciar();
+    const e = await llamar(rutaEstado, { metodo: 'GET', url: 'http://localhost:3000/api/pagos/estado?ref=' + d.ref + '&estado=pagado' });
+    assert.equal(e.d.estado, 'pendiente_pago');
+    assert.equal((await pedidoDeRef(d.ref)).codigo, undefined);
+  });
+
+  test('error de ONVO al crear el enlace: no se cobra nada y se puede reintentar', async () => {
+    sim.onvo.fallarCreacion = 500;
+    const e = entrada();
+    const r1 = await iniciar(e);
+    assert.equal(r1.status, 400);
+    sim.onvo.fallarCreacion = 'red';
+    assert.equal((await iniciar(e)).status, 400);
+    sim.onvo.fallarCreacion = null;
+    const r3 = await iniciar(e);
+    assert.equal(r3.status, 200);
+    const p = await pedidoDeRef(r3.d.ref);
+    assert.deepEqual(p.pago.intentos.map((i) => i.estado), ['desconocido', 'desconocido', 'open']);
+  });
+
+  // ---------- webhook ----------
+  test('webhook: firma inválida, vencida o ausente → 401', async () => {
+    const evt = evento('payment_intent.succeeded', { id: 'pi_x' });
+    assert.equal((await webhook(evt, { secreto: 'whsec_otro' })).status, 401);
+    assert.equal((await webhook(evt, { t: Math.floor(Date.now() / 1000) - 400 })).status, 401);
+    assert.equal((await webhook(evt, { firma: '' })).status, 401);
+  });
+
+  test('webhook: sin secreto configurado → 503 (ONVO reintenta luego)', async () => {
+    const s = process.env.ONVO_WEBHOOK_SECRET;
+    delete process.env.ONVO_WEBHOOK_SECRET;
+    try { assert.equal((await webhook(evento('payment_intent.succeeded', { id: 'pi_x' }))).status, 503); }
+    finally { process.env.ONVO_WEBHOOK_SECRET = s; }
+  });
+
+  test('webhook: evento de prueba de conexión', async () => {
+    const r = await webhook(evento('webhook_endpoint.test', { object: 'webhook_endpoint', id: 'wh_1' }));
+    assert.equal(r.status, 200);
+    assert.equal(r.d.prueba, true);
+  });
+
+  test('webhook: modo distinto al del entorno o cuenta ajena → rechazado', async () => {
+    assert.equal((await webhook(evento('payment_intent.succeeded', { id: 'pi_x' }, { mode: 'live' }))).status, 400);
+    process.env.ONVO_ACCOUNT_ID = 'acc_correcta';
+    try { assert.equal((await webhook(evento('payment_intent.succeeded', { id: 'pi_x' }))).status, 400); }
+    finally { delete process.env.ONVO_ACCOUNT_ID; }
+  });
+
+  test('pago exitoso: emite UNA tarjeta de prueba y la envía solo al correo de pruebas', async () => {
+    const { id, s, pi } = await pedidoPagado();
+    const r = await webhook(sesionExitosa(s, pi));
+    assert.equal(r.status, 200);
+    const p = await db.obtener(id);
+    assert.equal(p.estado, 'pagado');
+    assert.match(p.codigo, /^PRUEBA-[A-Z0-9]{5}$/);
+    assert.equal(p.pago.estado, 'pagado');
+    assert.equal(p.pago.paymentIntentId, pi.id);
+    assert.equal(p.pago.monto, TOTAL * 100);
+    assert.equal(p.confirmadoPor, 'onvo');
+    assert.equal(p.correoTarjeta.estado, 'enviado');
+    assert.ok(p.vence > p.pagadoEn.slice(0, 10));
+    const enviados = sim.correo.enviados.filter((c) => c.clave && c.clave.includes(id));
+    assert.equal(enviados.length, 3, 'comprador + destinatario + aviso al spa');
+    assert.ok(enviados.every((c) => c.para === 'pruebas@example.com'), 'nunca a clientes reales en modo prueba');
+    assert.ok(enviados.every((c) => c.asunto.includes('PRUEBA')));
+  });
+
+  test('checkout_session.succeeded + payment_intent.succeeded + duplicados + concurrencia → una sola tarjeta', async () => {
+    const { id, s, pi } = await pedidoPagado({ metadata: {} });
+    const evS = sesionExitosa(s, pi);
+    const evP = intentoEvt('payment_intent.succeeded', pi);
+    const r = await Promise.all([webhook(evS), webhook(evP), webhook(evS), webhook(evP), webhook(evS)]);
+    assert.ok(r.every((x) => x.status === 200), JSON.stringify(r));
+    const again = await webhook(evS);
+    assert.equal(again.d.duplicado, true);
+    const p = await db.obtener(id);
+    assert.equal(p.estado, 'pagado');
+    const codigos = new Set(sim.correo.enviados.filter((c) => c.clave && c.clave.includes(id) && c.clave.startsWith('tarjeta-')).map((c) => c.adjuntos[0]));
+    assert.equal(codigos.size, 1, 'un solo código enviado');
+    assert.equal(sim.correo.enviados.filter((c) => c.clave === `tarjeta-${id}-1-comprador`).length, 1, 'un solo correo al comprador');
+  });
+
+  test('payment_intent.succeeded que llega antes que la sesión (con metadata.pedidoId) también confirma', async () => {
+    const { id, pi } = await pedidoPagado();
+    const p0 = await db.obtener(id);
+    sim.onvo.intentos.get(pi.id).metadata = { pedidoId: id };
+    const r = await webhook(intentoEvt('payment_intent.succeeded', { ...pi, metadata: { pedidoId: id } }));
+    assert.equal(r.status, 200);
+    assert.equal((await db.obtener(id)).estado, 'pagado');
+    assert.equal(p0.estado, 'pendiente');
+  });
+
+  test('un fallo viejo que llega tarde no revierte un pedido pagado', async () => {
+    const { id, s, pi } = await pedidoPagado();
+    await webhook(sesionExitosa(s, pi));
+    await webhook(intentoEvt('payment_intent.failed', { ...pi, status: 'requires_payment_method', lastPaymentError: { message: 'declined' } }));
+    await webhook(intentoEvt('payment_intent.canceled', { ...pi, status: 'canceled' }));
+    const p = await db.obtener(id);
+    assert.equal(p.estado, 'pagado');
+    assert.equal(p.pago.estado, 'pagado');
+  });
+
+  test('pago rechazado y cancelado: sin tarjeta, se puede reintentar', async () => {
+    const { ref, id, pi } = await pedidoPagado({ status: 'requires_payment_method', metadata: {}, error: { message: 'Tarjeta rechazada', code: 'declined' } });
+    // El aviso de fallo puede llegar antes de que sepamos a qué pedido pertenece: se guarda y se ignora…
+    const r = await webhook(intentoEvt('payment_intent.failed', { ...sim.onvo.intentos.get(pi.id) }));
+    assert.equal(r.status, 200);
+    // …y la consulta a ONVO (página de regreso) lo detecta por la sesión del pedido.
+    await pagos.conciliarPedido(id);
+    let p = await db.obtener(id);
+    assert.equal(p.estado, 'pendiente');
+    assert.equal(p.pago.estado, 'fallido');
+    assert.equal(p.codigo, undefined);
+    let e = await pagos.estadoPublico(ref);
+    assert.equal(e.estado, 'fallido');
+    assert.equal(e.puedeReintentar, true);
+    const re = await llamar(rutaReintentar, { cuerpo: { ref } });
+    assert.equal(re.status, 200);
+    assert.ok(re.d.url, 'reutiliza el enlace abierto o crea otro');
+    await webhook(intentoEvt('payment_intent.canceled', { ...pi, status: 'canceled' }));
+    p = await db.obtener(id);
+    assert.equal(p.pago.estado, 'cancelado');
+  });
+
+  test('pago en proceso: no emite hasta que se confirme', async () => {
+    const { ref, id, s } = await pedidoPagado({ status: 'processing' });
+    const e = await pagos.estadoPublico(ref);
+    assert.equal(e.estado, 'procesando');
+    assert.equal((await db.obtener(id)).codigo, undefined);
+    // luego se confirma
+    const pi = sim.onvo.intentos.get(sim.onvo.sesiones.get(s).paymentIntentId);
+    pi.status = 'succeeded';
+    Object.assign(sim.onvo.sesiones.get(s), { status: 'complete', paymentStatus: 'paid' });
+    await webhook(intentoEvt('payment_intent.succeeded', pi)); // ya está ligado por la consulta anterior
+    assert.equal((await db.obtener(id)).estado, 'pagado');
+  });
+
+  test('monto o moneda incorrectos: no se emite, queda en revisión con incidencia', async () => {
+    for (const malo of [{ amount: 100 }, { currency: 'USD' }]) {
+      const { id, s, pi } = await pedidoPagado(malo);
+      await webhook(sesionExitosa(s, pi));
+      const p = await db.obtener(id);
+      assert.equal(p.estado, 'pendiente');
+      assert.equal(p.codigo, undefined);
+      assert.equal(p.pago.estado, 'revision');
+      assert.equal(p.incidencias[0].tipo, 'monto_no_coincide');
+      assert.equal(pagos.estadoVisible(p), 'revision');
+    }
+  });
+
+  test('pago de otro modo (live) en un pedido de prueba: no se emite', async () => {
+    const { id, s, pi } = await pedidoPagado({ mode: 'live' });
+    await webhook(sesionExitosa(s, pi));
+    const p = await db.obtener(id);
+    assert.equal(p.estado, 'pendiente');
+    assert.equal(p.incidencias[0].tipo, 'modo_incorrecto');
+  });
+
+  test('reintento después de un pago exitoso: no crea otro enlace ni otro cobro', async () => {
+    const { ref, s, pi } = await pedidoPagado();
+    await webhook(sesionExitosa(s, pi));
+    const n = sim.onvo.creaciones.length;
+    const r = await llamar(rutaReintentar, { cuerpo: { ref } });
+    assert.equal(r.d.estado, 'pagado');
+    assert.equal(r.d.url, undefined);
+    assert.equal(sim.onvo.creaciones.length, n);
+  });
+
+  test('el cliente pagó pero el webhook no llegó: la página de regreso lo concilia con ONVO', async () => {
+    const { ref, id } = await pedidoPagado();
+    const r = await llamar(rutaEstado, { metodo: 'GET', url: 'http://localhost:3000/api/pagos/estado?ref=' + ref });
+    assert.equal(r.d.estado, 'pagado');
+    assert.equal(r.d.correo, 'lu***@example.com');
+    assert.equal((await db.obtener(id)).estado, 'pagado');
+  });
+
+  test('dos cobros exitosos en un mismo pedido: una tarjeta + incidencia, sin reembolso automático', async () => {
+    const { d } = await iniciar();
+    const p0 = await pedidoDeRef(d.ref);
+    const s1 = sesionDe(p0);
+    sim.onvo.sesiones.get(s1).status = 'expired';
+    const r2 = await llamar(rutaReintentar, { cuerpo: { ref: d.ref } });
+    assert.ok(r2.d.url);
+    const s2 = sesionDe(await db.obtener(p0.id));
+    assert.notEqual(s1, s2);
+    const pi1 = sim.onvo.pagar(s1);
+    const pi2 = sim.onvo.pagar(s2);
+    await webhook(sesionExitosa(s1, pi1));
+    await webhook(sesionExitosa(s2, pi2));
+    const p = await db.obtener(p0.id);
+    assert.equal(p.estado, 'pagado');
+    assert.equal(p.incidencias.filter((i) => i.tipo === 'cobro_duplicado').length, 1);
+    assert.ok(pagos.alertas(p).some((a) => a.includes('pago exitoso adicional')));
+    assert.equal(sim.correo.enviados.filter((c) => c.clave === `tarjeta-${p.id}-1-comprador`).length, 1);
+  });
+
+  test('pago que llega a un pedido cancelado: no emite tarjeta, registra incidencia', async () => {
+    const { id, s, pi } = await pedidoPagado();
+    await pedidos.cancelar(id);
+    await webhook(sesionExitosa(s, pi));
+    const p = await db.obtener(id);
+    assert.equal(p.estado, 'cancelado');
+    assert.equal(p.codigo, undefined);
+    assert.equal(p.incidencias[0].tipo, 'pago_en_pedido_cancelado');
+  });
+
+  test('falla el correo: el pago queda confirmado; reintento sin nuevo código', async () => {
+    sim.correo.fallar = true;
+    const { id, s, pi } = await pedidoPagado();
+    const r = await webhook(sesionExitosa(s, pi));
+    assert.equal(r.status, 200, 'el webhook no falla por el correo');
+    let p = await db.obtener(id);
+    assert.equal(p.estado, 'pagado');
+    assert.equal(p.correoTarjeta.estado, 'fallido');
+    assert.ok(pagos.alertas(p).some((a) => a.includes('correo')));
+    const codigo = p.codigo;
+    sim.correo.fallar = false;
+    const a = await llamar(rutaAdmin, { cuerpo: { accion: 'reenviar', id }, cabeceras: { 'x-clave': 'clave-de-prueba-123' } });
+    assert.equal(a.status, 200);
+    p = await db.obtener(id);
+    assert.equal(p.codigo, codigo);
+    assert.equal(p.correoTarjeta.estado, 'enviado');
+  });
+
+  test('Resend: reintento con la misma clave y el mismo PDF no duplica el correo', async () => {
+    const { id, s, pi } = await pedidoPagado();
+    await webhook(sesionExitosa(s, pi));
+    const n = sim.correo.enviados.length;
+    const p = await db.obtener(id);
+    await pedidos.enviarTarjeta(p); // reintento automático (misma clave): contenido idéntico
+    assert.equal(sim.correo.enviados.length, n, 'Resend reconoce el envío repetido');
+    assert.equal((await db.obtener(id)).correoTarjeta.estado, 'enviado');
+    await pedidos.enviarTarjeta(await db.obtener(id), { nuevoEnvio: true }); // «Reenviar» del panel: clave nueva
+    assert.equal(sim.correo.enviados.length, n + 2);
+  });
+
+  test('Resend: pasadas 23 h no hay reintento automático (solo manual)', async () => {
+    sim.correo.fallar = true;
+    const { id, s, pi } = await pedidoPagado();
+    await webhook(sesionExitosa(s, pi));
+    sim.correo.fallar = false;
+    await db.modificar(id, (x) => ({ ...x, correoTarjeta: { ...x.correoTarjeta, primerIntento: new Date(Date.now() - 24 * 3600e3).toISOString(), ultimoIntento: new Date(Date.now() - 3600e3).toISOString() } }));
+    const n = sim.correo.enviados.length;
+    await pagos.conciliarPedido(id); // vía que dispara reintentos automáticos
+    assert.equal(sim.correo.enviados.length, n);
+    assert.equal((await db.obtener(id)).correoTarjeta.estado, 'fallido');
+    // dentro de la ventana sí se reintenta solo
+    await db.modificar(id, (x) => ({ ...x, correoTarjeta: { ...x.correoTarjeta, primerIntento: new Date(Date.now() - 3600e3).toISOString() } }));
+    await pagos.conciliarPedido(id);
+    assert.equal((await db.obtener(id)).correoTarjeta.estado, 'enviado');
+  });
+
+  test('Resend: 409 por envío en curso queda pendiente; 409 por contenido distinto queda "revisar"', async () => {
+    sim.correo.fallar = 'concurrente';
+    const { id, s, pi } = await pedidoPagado();
+    await webhook(sesionExitosa(s, pi));
+    assert.equal((await db.obtener(id)).correoTarjeta.estado, 'pendiente');
+    sim.correo.fallar = false;
+    const p = await db.obtener(id);
+    const clave = `tarjeta-${id}-1-comprador`;
+    sim.correo.claves.set(clave, { cuerpo: 'otro contenido', id: 'em_x' });
+    await assert.rejects(pedidos.enviarTarjeta(p));
+    const q = await db.obtener(id);
+    assert.equal(q.correoTarjeta.estado, 'revisar');
+    assert.ok(pagos.alertas(q).some((a) => a.includes('incierto')));
+  });
+
+  test('reembolsos parcial y total, y eventos de reembolso desordenados', async () => {
+    const { id, s, pi } = await pedidoPagado();
+    await webhook(sesionExitosa(s, pi));
+    const t = (min) => new Date(Date.UTC(2026, 0, 1, 0, min)).toISOString();
+    const r1 = { object: 'refund', id: 'ref_1', amount: 2000000, currency: 'CRC', paymentIntentId: pi.id, status: 'succeeded', createdAt: t(0), updatedAt: t(2) };
+    await webhook(evento('refund.succeeded', r1));
+    await webhook(evento('refund.created', { ...r1, status: 'pending', updatedAt: t(1) })); // llega tarde y es más viejo
+    let p = await db.obtener(id);
+    assert.equal(p.reembolsos.ref_1.status, 'succeeded');
+    assert.equal(pagos.estadoVisible(p), 'reembolso_parcial');
+    assert.equal(p.estado, 'pagado', 'no se anula la tarjeta automáticamente');
+    await webhook(evento('refund.succeeded', { ...r1, id: 'ref_2', amount: TOTAL * 100 - 2000000 }));
+    p = await db.obtener(id);
+    assert.equal(pagos.estadoVisible(p), 'reembolsado');
+    await webhook(evento('refund.failed', { ...r1, id: 'ref_3', status: 'failed', failureReason: 'declined' }));
+    assert.ok(pagos.alertas(await db.obtener(id)).some((a) => a.includes('Reembolso fallido')));
+  });
+
+  test('disputas: abierta → alerta; cerrada ganada → vuelve a pagado', async () => {
+    const { id, s, pi } = await pedidoPagado();
+    await webhook(sesionExitosa(s, pi));
+    const d = { object: 'dispute', id: 'dp_1', amount: TOTAL * 100, currency: 'CRC', status: 'needs_response', reason: 'fraudulent', paymentIntentId: pi.id, responseDueAt: '2027-01-10T00:00:00.000Z', createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z' };
+    await webhook(evento('dispute.created', d));
+    let p = await db.obtener(id);
+    assert.equal(pagos.estadoVisible(p), 'en_disputa');
+    assert.ok(pagos.alertas(p).some((a) => a.includes('Disputa abierta')));
+    await webhook(evento('dispute.closed', { ...d, status: 'won', updatedAt: '2026-12-05T00:00:00.000Z' }, { data: { object: { ...d, status: 'won', updatedAt: '2026-12-05T00:00:00.000Z' }, previousAttributes: { status: 'under_review' } } }));
+    p = await db.obtener(id);
+    assert.equal(pagos.estadoVisible(p), 'pagado');
+    assert.equal(p.estado, 'pagado');
+  });
+
+  test('evento con error temporal → 503, queda guardado y se reprocesa', async () => {
+    const { id, s, pi } = await pedidoPagado();
+    const evt = sesionExitosa(s, pi);
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async (u, i) => (String(u).includes('/v1/checkout/sessions/') && i.method === 'GET' ? Promise.reject(new TypeError('fetch failed')) : origFetch(u, i));
+    let r;
+    try { r = await webhook(evt); } finally { globalThis.fetch = origFetch; }
+    assert.equal(r.status, 503);
+    assert.equal((await db.obtener(id)).estado, 'pendiente');
+    const r2 = await webhook(evt); // ONVO reintenta el mismo evento
+    assert.equal(r2.status, 200);
+    assert.equal((await db.obtener(id)).estado, 'pagado');
+    const eventos = await pagos.listarEventos(200);
+    assert.equal(eventos.find((e) => e.id === evt.id).estado, 'procesado');
+  });
+
+  test('separación test/live: código PRUEBA no se puede canjear; con ONVO en live no se concilia un pedido de prueba', async () => {
+    const { id, s, pi } = await pedidoPagado();
+    await webhook(sesionExitosa(s, pi));
+    const p = await db.obtener(id);
+    await assert.rejects(pedidos.canjear(p.codigo), /PRUEBA/);
+    const antes = { ...process.env };
+    Object.assign(process.env, { ONVO_MODE: 'live', ONVO_SECRET_KEY: 'onvo_live_secret_key_x' });
+    try {
+      await assert.rejects(pagos.conciliarPedido(id), /modo test/);
+      const cat = await rutaCatalogo(new Request('http://localhost/api/certificados/catalogo'));
+      assert.equal((await cat.json()).tarjeta.prueba, false);
+    } finally { Object.assign(process.env, { ONVO_MODE: antes.ONVO_MODE, ONVO_SECRET_KEY: antes.ONVO_SECRET_KEY }); }
+    const cat = await rutaCatalogo(new Request('http://localhost/api/certificados/catalogo'));
+    assert.deepEqual((await cat.json()).tarjeta, { disponible: true, prueba: true });
+  });
+
+  test('sin configuración de ONVO el pago con tarjeta queda apagado', async () => {
+    process.env.ONVO_PAYMENTS_ENABLED = 'false';
+    try {
+      const r = await iniciar();
+      assert.equal(r.status, 400);
+      assert.match(r.d.error, /no está disponible/);
+      const cat = await rutaCatalogo(new Request('http://localhost/api/certificados/catalogo'));
+      assert.equal((await cat.json()).tarjeta.disponible, false);
+    } finally { process.env.ONVO_PAYMENTS_ENABLED = 'true'; }
+  });
+
+  test('límite de solicitudes en el endpoint público', async () => {
+    const mismaIp = { 'x-forwarded-for': '203.0.113.' + Math.floor(Math.random() * 200) };
+    let ultimo;
+    for (let i = 0; i < 13; i++) ultimo = await llamar(rutaTarjeta, { cuerpo: { idioma: 'es' }, cabeceras: mismaIp });
+    assert.equal(ultimo.status, 429);
+  });
+
+  test('el estado público no expone datos sin referencia válida', async () => {
+    assert.equal((await llamar(rutaEstado, { metodo: 'GET', url: 'http://localhost/api/pagos/estado?ref=Pxxxxx' })).status, 404);
+    assert.equal((await llamar(rutaEstado, { metodo: 'GET', url: 'http://localhost/api/pagos/estado?ref=' + 'a'.repeat(24) })).status, 404);
+  });
+
+  test('panel: «Verificar pago con ONVO» requiere clave y emite si está pagado', async () => {
+    const { id } = await pedidoPagado();
+    assert.equal((await llamar(rutaAdmin, { cuerpo: { accion: 'conciliar', id }, cabeceras: { 'x-clave': 'mala' } })).status, 401);
+    const r = await llamar(rutaAdmin, { cuerpo: { accion: 'conciliar', id }, cabeceras: { 'x-clave': 'clave-de-prueba-123' } });
+    assert.equal(r.status, 200);
+    assert.equal(r.d.resultado, 'emitida');
+    const r2 = await llamar(rutaAdmin, { cuerpo: { accion: 'conciliar', id }, cabeceras: { 'x-clave': 'clave-de-prueba-123' } });
+    assert.equal(r2.d.resultado, 'ya_pagado');
+  });
+
+  // ---------- regresión SINPE ----------
+  test('SINPE sigue igual: instrucciones, confirmación manual, código HP-, canje', async () => {
+    const e = entrada();
+    delete e.claveIdempotencia;
+    const r = await llamar(rutaPedido, { cuerpo: e });
+    assert.equal(r.status, 200);
+    assert.match(r.d.id, /^P[A-Z0-9]{5}$/);
+    assert.equal(r.d.sinpe.numero, '6463-1733');
+    const inst = sim.correo.enviados.filter((c) => c.asunto.includes(r.d.id));
+    assert.ok(inst.some((c) => c.para === 'luis@example.com' && c.asunto.includes('cómo pagar')));
+    assert.ok(inst.some((c) => c.para === 'handsandparadise94@gmail.com'));
+    const p = await pedidos.confirmarPago(r.d.id);
+    assert.match(p.codigo, /^HP-[A-Z0-9]{5}$/);
+    assert.equal((await db.obtener(r.d.id)).correoTarjeta.estado, 'enviado');
+    assert.ok(sim.correo.enviados.some((c) => c.para === 'ana@example.com' && c.adjuntos[0].includes(p.codigo)));
+    await assert.rejects(pedidos.confirmarPago(r.d.id), /ya está pagado/);
+    const c = await pedidos.canjear(p.codigo);
+    assert.equal(c.estado, 'canjeado');
+    await assert.rejects(pedidos.canjear(p.codigo), /ya se usó/);
+  });
+
+  test('SINPE: confirmaciones simultáneas generan un solo código', async () => {
+    const e = entrada();
+    delete e.claveIdempotencia;
+    const p = await pedidos.crearPedido(e);
+    const r = await Promise.allSettled([pedidos.confirmarPago(p.id), pedidos.confirmarPago(p.id), pedidos.confirmarPago(p.id)]);
+    assert.equal(r.filter((x) => x.status === 'fulfilled').length, 1);
+    const final = await db.obtener(p.id);
+    // Los códigos reservados por las confirmaciones perdedoras se liberan y no sirven para canjear.
+    for (const x of r.filter((x) => x.status === 'fulfilled')) assert.equal(x.value.codigo, final.codigo);
+  });
+
+  test('un pedido con tarjeta no se puede «confirmar» a mano como si fuera SINPE', async () => {
+    const { d } = await iniciar();
+    const p = await pedidoDeRef(d.ref);
+    await assert.rejects(pedidos.confirmarPago(p.id), /tarjeta/);
+  });
+}

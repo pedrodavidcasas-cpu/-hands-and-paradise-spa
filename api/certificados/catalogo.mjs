@@ -2,6 +2,7 @@
 import { CATALOGO, MAX_SERVICIOS, VIGENCIA_MESES, SINPE, enIdioma } from '../_lib/catalogo.mjs';
 import { disenosDisponibles, enTemporadaNavidad } from '../_lib/disenos.mjs';
 import { json } from '../_lib/http.mjs';
+import { configuracion } from '../_lib/pagos-tarjetas.mjs';
 
 export function GET(req) {
   const idioma = new URL(req.url).searchParams.get('idioma') === 'en' ? 'en' : 'es';
@@ -12,5 +13,7 @@ export function GET(req) {
     maxServicios: MAX_SERVICIOS,
     vigenciaMeses: VIGENCIA_MESES,
     sinpe: SINPE,
+    // Pago con tarjeta (ONVO): solo se ofrece si está bien configurado en este entorno.
+    tarjeta: (() => { const c = configuracion(); return { disponible: c.habilitado, prueba: c.habilitado && c.modo === 'test' }; })(),
   });
 }

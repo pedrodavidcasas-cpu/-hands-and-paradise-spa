@@ -2,13 +2,14 @@
 // GET  /api/certificados/admin              → lista de pedidos
 // GET  /api/certificados/admin?pdf=<id>     → PDF de un pedido pagado (para ver o reimprimir)
 // POST /api/certificados/admin {accion, id|codigo}
-//      accion: confirmar | cancelar | reenviar | canjear | consultar
+//      accion: confirmar | cancelar | reenviar | canjear | consultar | conciliar | reprocesar_evento
 import { listar, obtener, idPorCodigo } from '../_lib/almacen.mjs';
 import { confirmarPago, cancelar, canjear, enviarTarjeta, datosTarjeta, ErrorPedido } from '../_lib/pedidos.mjs';
 import { generarPdf } from '../_lib/pdf.mjs';
 import { json, leerJson, verificarClave } from '../_lib/http.mjs';
-import { MODO_ALMACEN } from '../_lib/almacen.mjs';
+import { MODO_ALMACEN, NOMBRE_ALMACEN, ALMACEN_PREVIEW } from '../_lib/almacen.mjs';
 import { MODO_CORREO } from '../_lib/correo.mjs';
+import { conciliarPedido, estadoVisible, alertas, listarEventos, reprocesarEvento, configuracion } from '../_lib/pagos-tarjetas.mjs';
 
 export async function GET(req) {
   const rechazo = await verificarClave(req);
@@ -22,7 +23,15 @@ export async function GET(req) {
       headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="Tarjeta-${p.codigo}.pdf"`, 'Cache-Control': 'no-store' },
     });
   }
-  return json({ pedidos: await listar(), modo: { almacen: MODO_ALMACEN, correo: MODO_CORREO } });
+  const cfg = configuracion();
+  const pedidos = (await listar()).map((p) => ({ ...p, metodo: p.metodo || 'sinpe', estadoPago: estadoVisible(p), alertas: alertas(p) }));
+  const eventos = cfg.modo ? await listarEventos(40).catch(() => []) : [];
+  return json({
+    pedidos,
+    eventos,
+    modo: { almacen: MODO_ALMACEN, correo: MODO_CORREO, base: NOMBRE_ALMACEN, basePruebas: ALMACEN_PREVIEW },
+    onvo: { habilitado: cfg.habilitado, modo: cfg.modo, webhook: cfg.secretos.length > 0, problemas: cfg.problemas.filter((x) => !/ENABLED/.test(x)) },
+  });
 }
 
 export async function POST(req) {
@@ -38,9 +47,16 @@ export async function POST(req) {
       case 'reenviar': {
         const p = await obtener(b.id);
         if (!p || p.estado !== 'pagado') throw new ErrorPedido('Solo se reenvían tarjetas pagadas y sin usar.');
-        await enviarTarjeta(p);
-        return json({ pedido: p });
+        await enviarTarjeta(p, { nuevoEnvio: true }); // mismo código; solo se reenvía el correo
+        return json({ pedido: await obtener(b.id) });
       }
+      case 'conciliar': {
+        // Pregunta a ONVO por el pago de este pedido; si está pagado y verificado, emite la tarjeta (una sola vez).
+        const r = await conciliarPedido(b.id);
+        return json({ pedido: r.pedido, resultado: r.resultado });
+      }
+      case 'reprocesar_evento':
+        return json({ resultado: await reprocesarEvento(String(b.evento || '')) });
       case 'consultar': {
         const id = await idPorCodigo(String(b.codigo || '').trim().toUpperCase());
         const p = id && (await obtener(id));
