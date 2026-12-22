@@ -38,7 +38,7 @@ async function api(req, res, ruta) {
   res.end(Buffer.from(await r.arrayBuffer()));
 }
 
-createServer(async (req, res) => {
+export const servidor = createServer(async (req, res) => {
   try {
     const ruta = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     if (ruta.startsWith('/api/')) return await api(req, res, ruta);

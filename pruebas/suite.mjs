@@ -506,6 +506,149 @@ export function suite({ almacen }) {
     assert.equal(r2.d.resultado, 'ya_pagado');
   });
 
+  // ---------- panel: «Verificar pago con ONVO» y demás botones ----------
+  const admin = (cuerpo) => llamar(rutaAdmin, { cuerpo, cabeceras: { 'x-clave': 'clave-de-prueba-123' } });
+  const correosDe = (id) => sim.correo.enviados.filter((c) => c.asunto.includes(id) || (c.clave || '').includes(id)).length;
+
+  test('panel: verificar un pago YA confirmado (por webhook) no crea código, cobro ni correos nuevos', async () => {
+    const { id, s, pi } = await pedidoPagado();
+    await webhook(sesionExitosa(s, pi)); // así ocurrió en la prueba real: el webhook emitió la tarjeta
+    const antes = await db.obtener(id);
+    assert.equal(antes.estado, 'pagado');
+    const correos = sim.correo.enviados.length, creaciones = sim.onvo.creaciones.length;
+    for (let i = 0; i < 3; i++) {
+      const r = await admin({ accion: 'conciliar', id });
+      assert.equal(r.status, 200);
+      assert.equal(r.d.resultado, 'ya_pagado');
+      assert.equal(r.d.correoReintentado, false);
+      assert.equal(r.d.pedido.codigo, antes.codigo, 'mismo código');
+      assert.equal(r.d.pedido.estadoPago, 'pagado', 'la respuesta trae el estado listo para pintar');
+      assert.deepEqual(r.d.pedido.alertas, []);
+      assert.equal(r.d.pedido.metodo, 'tarjeta');
+      assert.ok(r.d.pedido.pago.verificadoEn, 'queda la hora de la verificación');
+    }
+    assert.equal(sim.correo.enviados.length, correos, 'ningún correo nuevo');
+    assert.equal(sim.onvo.creaciones.length, creaciones, 'ningún enlace/cobro nuevo en ONVO');
+    const despues = await db.obtener(id);
+    assert.equal(despues.codigo, antes.codigo);
+    assert.equal(despues.correoTarjeta.envio, antes.correoTarjeta.envio);
+    assert.equal(despues.correoTarjeta.intentos, antes.correoTarjeta.intentos);
+  });
+
+  test('panel: verificar un pago aprobado pero sin tarjeta la emite UNA vez, aunque se pulse varias veces a la vez', async () => {
+    const { id } = await pedidoPagado();
+    const correos = sim.correo.enviados.length, creaciones = sim.onvo.creaciones.length;
+    const rs = await Promise.all(Array.from({ length: 5 }, () => admin({ accion: 'conciliar', id })));
+    const ok = rs.filter((r) => r.status === 200);
+    assert.ok(ok.length >= 1);
+    for (const r of rs) assert.ok(r.status === 200 || (r.status === 409 && r.d.ocupado), 'las simultáneas reciben «acción en curso»: ' + r.status);
+    assert.equal(ok.filter((r) => r.d.resultado === 'emitida').length, 1, 'una sola emisión');
+    const p = await db.obtener(id);
+    assert.equal(p.estado, 'pagado');
+    assert.match(p.codigo, /^PRUEBA-/);
+    for (const r of ok) assert.equal(r.d.pedido.codigo, p.codigo);
+    // comprador + destinataria + aviso al spa, una sola vez
+    assert.equal(sim.correo.enviados.length - correos, 3);
+    assert.equal(sim.onvo.creaciones.length, creaciones);
+    // y una verificación posterior ya no hace nada
+    const r = await admin({ accion: 'conciliar', id });
+    assert.equal(r.d.resultado, 'ya_pagado');
+    assert.equal(sim.correo.enviados.length - correos, 3);
+  });
+
+  test('panel: verificar un pedido sin pago responde «sin_pago» con el estado, sin tocar nada', async () => {
+    const { d } = await iniciar();
+    const p0 = await pedidoDeRef(d.ref);
+    const correos = sim.correo.enviados.length, creaciones = sim.onvo.creaciones.length;
+    const r = await admin({ accion: 'conciliar', id: p0.id });
+    assert.equal(r.status, 200);
+    assert.equal(r.d.resultado, 'sin_pago');
+    assert.equal(r.d.pedido.estadoPago, 'pendiente_pago');
+    assert.equal(r.d.pedido.codigo, undefined);
+    assert.equal(sim.correo.enviados.length, correos);
+    assert.equal(sim.onvo.creaciones.length, creaciones, 'verificar nunca crea un cobro');
+  });
+
+  test('panel: verificar un pago en proceso o rechazado devuelve ese estado', async () => {
+    const a = await pedidoPagado({ status: 'processing' });
+    let r = await admin({ accion: 'conciliar', id: a.id });
+    assert.equal(r.d.resultado, 'sin_pago');
+    assert.equal(r.d.pedido.estadoPago, 'procesando');
+    const b = await pedidoPagado({ status: 'failed', error: { message: 'Fondos insuficientes' } });
+    r = await admin({ accion: 'conciliar', id: b.id });
+    assert.equal(r.d.pedido.estadoPago, 'fallido');
+    assert.equal(r.d.pedido.pago.ultimoError, 'Fondos insuficientes');
+  });
+
+  test('panel: si ONVO no responde, error claro (502) y el pedido no cambia', async () => {
+    const { id } = await pedidoPagado();
+    const original = globalThis.fetch;
+    globalThis.fetch = (u, i) => (String(u).startsWith('https://api.onvopay.com') ? Promise.reject(new TypeError('fetch failed')) : original(u, i));
+    try {
+      const r = await admin({ accion: 'conciliar', id });
+      assert.equal(r.status, 502);
+      assert.match(r.d.error, /ONVO/);
+    } finally { globalThis.fetch = original; }
+    const p = await db.obtener(id);
+    assert.equal(p.estado, 'pendiente');
+    assert.equal(p.codigo, undefined);
+    // y el bloqueo se liberó: se puede volver a verificar
+    assert.equal((await admin({ accion: 'conciliar', id })).d.resultado, 'emitida');
+  });
+
+  test('panel: errores de verificación (pedido inexistente, SINPE, sin clave)', async () => {
+    assert.equal((await admin({ accion: 'conciliar', id: 'TNOEXI' })).status, 400);
+    const e = entrada(); delete e.claveIdempotencia;
+    const sinpe = await llamar(rutaPedido, { cuerpo: e });
+    const r = await admin({ accion: 'conciliar', id: sinpe.d.id });
+    assert.equal(r.status, 400);
+    assert.match(r.d.error, /tarjeta/);
+    assert.equal((await llamar(rutaAdmin, { cuerpo: { accion: 'conciliar', id: sinpe.d.id } })).status, 401);
+  });
+
+  test('panel: «Reenviar correo» pulsado dos veces a la vez envía una sola vez', async () => {
+    const { id, s, pi } = await pedidoPagado();
+    await webhook(sesionExitosa(s, pi));
+    const n = sim.correo.enviados.length;
+    const rs = await Promise.all([admin({ accion: 'reenviar', id }), admin({ accion: 'reenviar', id })]);
+    assert.deepEqual(rs.map((r) => r.status).sort(), [200, 409]);
+    assert.equal(sim.correo.enviados.length - n, 2, 'comprador + destinataria, una vez');
+    const ok = rs.find((r) => r.status === 200);
+    assert.equal(ok.d.error, null);
+    assert.equal(ok.d.pedido.correoTarjeta.estado, 'enviado');
+    assert.equal(ok.d.pedido.codigo, (await db.obtener(id)).codigo, 'mismo código');
+    // terminado el primero, se puede reenviar otra vez
+    assert.equal((await admin({ accion: 'reenviar', id })).status, 200);
+  });
+
+  test('panel: «Reenviar correo» que falla responde con el error (no dice «reenviado»)', async () => {
+    const { id, s, pi } = await pedidoPagado();
+    await webhook(sesionExitosa(s, pi));
+    sim.correo.fallar = true;
+    try {
+      const r = await admin({ accion: 'reenviar', id });
+      assert.equal(r.status, 200);
+      assert.match(r.d.error, /correo/);
+      assert.equal(r.d.pedido.correoTarjeta.estado, 'fallido');
+    } finally { sim.correo.fallar = false; }
+  });
+
+  test('panel: confirmar SINPE y cancelar devuelven el pedido listo para pintar; doble confirmación no duplica', async () => {
+    const e = entrada(); delete e.claveIdempotencia;
+    const { d } = await llamar(rutaPedido, { cuerpo: e });
+    const rs = await Promise.all([admin({ accion: 'confirmar', id: d.id }), admin({ accion: 'confirmar', id: d.id })]);
+    const ok = rs.filter((r) => r.status === 200);
+    assert.equal(ok.length, 1);
+    assert.match(ok[0].d.pedido.codigo, /^HP-/);
+    assert.equal(ok[0].d.pedido.estadoPago, 'pagado');
+    assert.ok([400, 409].includes(rs.find((r) => r.status !== 200).status));
+    const e2 = entrada(); delete e2.claveIdempotencia;
+    const otro = await llamar(rutaPedido, { cuerpo: e2 });
+    const c = await admin({ accion: 'cancelar', id: otro.d.id });
+    assert.equal(c.status, 200);
+    assert.equal(c.d.pedido.estadoPago, 'cancelado');
+  });
+
   // ---------- regresión SINPE ----------
   test('SINPE sigue igual: instrucciones, confirmación manual, código HP-, canje', async () => {
     const e = entrada();
