@@ -3,7 +3,7 @@
 // 1) verificar firma sobre el cuerpo CRUDO  2) validar modo/cuenta  3) guardar el evento (único por id)
 // 4) procesarlo  5) responder 2xx. Si algo temporal falla, responde 5xx para que ONVO lo reintente.
 import { configuracion, verificarFirma, nombreEvento } from '../_lib/pagos/onvo.mjs';
-import { registrarEvento, marcarEvento, procesarEvento } from '../_lib/pagos-tarjetas.mjs';
+import { registrarEvento, marcarEvento, procesarEvento, anotarRechazo } from '../_lib/pagos-tarjetas.mjs';
 import { log } from '../_lib/pagos/registro.mjs';
 import { json } from '../_lib/http.mjs';
 
@@ -13,6 +13,7 @@ export async function POST(req) {
   const cfg = configuracion();
   if (!cfg.secretos.length || !cfg.modo) {
     log('webhook_sin_configurar');
+    await anotarRechazo('falta ' + [!cfg.modo && 'ONVO_MODE', !cfg.secretos.length && 'ONVO_WEBHOOK_SECRET'].filter(Boolean).join(' y ') + ' en este despliegue');
     return json({ error: 'webhook no configurado' }, 503, { 'Retry-After': '3600' });
   }
   if (Number(req.headers.get('content-length') || 0) > MAX_BYTES) return json({ error: 'demasiado grande' }, 413);
@@ -22,6 +23,7 @@ export async function POST(req) {
   const v = verificarFirma(crudo, req.headers.get('x-onvo-signature'), cfg.secretos);
   if (!v.ok) {
     log('webhook_rechazado', { motivo: v.motivo, entrega: req.headers.get('x-onvo-delivery-id') });
+    await anotarRechazo(v.motivo === 'firma_invalida' ? 'la firma no coincide: ONVO_WEBHOOK_SECRET no es el secreto de ese endpoint de ONVO' : `firma no aceptada (${v.motivo})`);
     return json({ error: 'firma no válida' }, 401);
   }
   let evt;
@@ -31,10 +33,12 @@ export async function POST(req) {
   }
   if (evt.mode !== cfg.modo) {
     log('webhook_modo_incorrecto', { idEvento: evt.id, modo: evt.mode, esperado: cfg.modo });
+    await anotarRechazo(`el aviso es de modo ${evt.mode === 'live' ? 'live' : 'test'}, pero este despliegue está en modo ${cfg.modo}`);
     return json({ error: 'modo no autorizado en este entorno' }, 400);
   }
   if (cfg.cuenta && evt.accountId !== cfg.cuenta) {
     log('webhook_cuenta_incorrecta', { idEvento: evt.id });
+    await anotarRechazo('la cuenta de ONVO no coincide con ONVO_ACCOUNT_ID');
     return json({ error: 'cuenta no autorizada' }, 400);
   }
   if (nombreEvento(evt.type) === 'webhook_endpoint.test') {

@@ -12,7 +12,7 @@ import { MODO_CORREO } from '../_lib/correo.mjs';
 import { ErrorOnvo } from '../_lib/pagos/onvo.mjs';
 import { indicadorPago, indicadorTarjeta } from '../_lib/pagos/indicador.mjs';
 import { validez, movimientos } from '../_lib/pagos/validez.mjs';
-import { conciliarPedido, canjearVerificado, consultarCodigo, certificadoRetenido, estadoVisible, alertas, listarEventos, reprocesarEvento, configuracion } from '../_lib/pagos-tarjetas.mjs';
+import { conciliarPedido, canjearVerificado, consultarCodigo, certificadoRetenido, estadoVisible, motivoSinConsulta, ultimoRechazo, alertas, listarEventos, reprocesarEvento, configuracion } from '../_lib/pagos-tarjetas.mjs';
 
 // Pedido tal como lo muestra el panel (con el estado del pago y las alertas ya calculados).
 const vista = (p) => {
@@ -20,7 +20,7 @@ const vista = (p) => {
   const q = { ...p, metodo: p.metodo || 'sinpe' };
   const estadoPago = estadoVisible(q);
   const { reembolsado, monto } = movimientos(q);
-  return { ...q, reembolso: reembolsado ? { reembolsado, monto } : null, estadoPago, alertas: alertas(q), indicadorPago: indicadorPago(q, estadoPago), indicadorTarjeta: indicadorTarjeta(q), validez: validez(q) };
+  return { ...q, sinConsulta: motivoSinConsulta(q), reembolso: reembolsado ? { reembolsado, monto } : null, estadoPago, alertas: alertas(q), indicadorPago: indicadorPago(q, estadoPago), indicadorTarjeta: indicadorTarjeta(q), validez: validez(q) };
 };
 
 // Una sola acción a la vez por pedido (doble clic, dos pestañas o dos personas en el panel).
@@ -55,12 +55,14 @@ async function ver(req) {
   }
   const cfg = configuracion();
   const pedidos = (await listar()).map(vista);
-  const eventos = cfg.modo ? await listarEventos(40).catch(() => []) : [];
+  const [eventos, rechazado] = await Promise.all([listarEventos(40).catch(() => []), ultimoRechazo().catch(() => null)]);
   return json({
     pedidos,
     eventos,
     modo: { almacen: MODO_ALMACEN, correo: MODO_CORREO, base: NOMBRE_ALMACEN, basePruebas: ALMACEN_PREVIEW },
-    onvo: { habilitado: cfg.habilitado, modo: cfg.modo, webhook: cfg.secretos.length > 0, problemas: cfg.problemas.filter((x) => !/ENABLED/.test(x)) },
+    onvo: { habilitado: cfg.habilitado, modo: cfg.modo, webhook: cfg.secretos.length > 0, problemas: cfg.problemas.filter((x) => !/ENABLED/.test(x)),
+      llave: !!cfg.llave, ultimoRechazo: rechazado },
+    version: { commit: (process.env.VERCEL_GIT_COMMIT_SHA || '').slice(0, 7) || 'local', entorno: process.env.VERCEL_ENV || 'local' },
   });
 }
 

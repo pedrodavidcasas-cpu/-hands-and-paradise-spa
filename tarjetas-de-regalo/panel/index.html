@@ -133,6 +133,7 @@ select{background:var(--ink);border:1px solid rgba(207,160,63,.35);border-radius
 
     <section class="caja" id="caja-eventos" hidden>
       <h2>Avisos recibidos de ONVO (webhook)</h2>
+      <div id="diagnostico" class="det" style="margin-bottom:10px"></div>
       <div id="eventos" class="eventos"></div>
     </section>
   </div>
@@ -206,11 +207,17 @@ async function cargar() {
     ? `<div class="aviso">Modo de prueba local: ${d.modo.correo === 'local' ? 'los correos NO se envían (se guardan en la carpeta .datos/correos)' : ''}${d.modo.correo === 'local' && d.modo.almacen === 'local' ? ' y ' : ''}${d.modo.almacen === 'local' ? 'los pedidos se guardan en .datos/certificados.json' : ''}.</div>` : '';
   if (d.modo.basePruebas) $('modo').innerHTML += `<div class="aviso">Base de datos de <b>PRUEBAS</b> (Preview): aquí no están los pedidos reales del spa.</div>`;
   if (onvo.modo === 'test') $('modo').innerHTML += `<div class="aviso">Pagos con tarjeta en <b>MODO DE PRUEBA</b> (Sandbox de ONVO): los pedidos que empiezan con <b>T</b> y los códigos <b>PRUEBA-…</b> no son válidos.</div>`;
-  if (onvo.modo && !onvo.webhook) $('modo').innerHTML += `<div class="aviso">Falta el secreto del webhook de ONVO: los pagos con tarjeta solo se confirman cuando el cliente vuelve a la web o con «Verificar pago con ONVO».</div>`;
+  const sinConsulta = [...new Set(pedidos.map((p) => p.sinConsulta).filter(Boolean))];
+  if (sinConsulta.length) $('modo').innerHTML += `<div class="alertas">⛔ No se puede consultar a ONVO para algunos pedidos, así que sus reembolsos y disputas pueden no aparecer: ${sinConsulta.map(esc).join('; ')}. Revisa las variables de este entorno en Vercel y vuelve a desplegar.</div>`;
+  if ((onvo.modo || pedidos.some((p) => p.metodo === 'tarjeta')) && !onvo.webhook) $('modo').innerHTML += `<div class="aviso">Falta el secreto del webhook de ONVO: los pagos con tarjeta solo se confirman cuando el cliente vuelve a la web o con «Verificar pago con ONVO».</div>`;
   if (onvo.modo && onvo.problemas && onvo.problemas.length) $('modo').innerHTML += `<div class="aviso">Pago con tarjeta desactivado: ${onvo.problemas.map(esc).join('; ')}.</div>`;
   const conAlertas = pedidos.filter((p) => p.alertas && p.alertas.length).length;
   if (conAlertas) $('modo').innerHTML += `<div class="alertas">⚠️ ${conAlertas} pedido${conAlertas === 1 ? '' : 's'} con alertas de pago (reembolso, disputa, cobro duplicado o correo fallido). Marca «Solo con alertas» para verlos.</div>`;
-  $('caja-eventos').hidden = !eventos.length;
+  $('caja-eventos').hidden = !eventos.length && !pedidos.some((p) => p.metodo === 'tarjeta');
+  const ver = d.version || {}, rech = onvo.ultimoRechazo;
+  $('diagnostico').innerHTML = [`Versión ${esc(ver.commit)} (${esc(ver.entorno)})`, `modo de ONVO: ${esc(onvo.modo || 'SIN CONFIGURAR')}`, `llave: ${onvo.llave ? 'sí' : 'NO'}`, `secreto del webhook: ${onvo.webhook ? 'sí' : 'NO'}`].join(' · ')
+    + `<br>Último aviso aceptado: ${eventos.length ? `${fechaSeg(eventos[0].recibido)} · ${esc(eventos[0].tipo)}` : 'ninguno'}`
+    + `<br>Último aviso rechazado: ${rech ? `${fechaSeg(rech.en)} · ${esc(rech.motivo)}` : 'ninguno'}`;
   $('eventos').innerHTML = eventos.map((e) => `<div class="ev-${esc(e.estado)}">${fecha(e.recibido)} · ${esc(e.tipo)} · ${esc(e.estado)}${e.detalle ? ' · ' + esc(e.detalle) : ''}${e.estado === 'error' || e.estado === 'recibido' ? ` <button class="b-gris" data-evento="${esc(e.id)}" style="padding:2px 8px;font-size:12px">Reprocesar</button>` : ''}</div>`).join('');
   pintar();
 }
@@ -272,6 +279,7 @@ function estados(p) {
   const lineas = [];
   if (ip.confirmadoEn) lineas.push(`Confirmado: ${fecha(ip.confirmadoEn)}`);
   if (p.metodo === 'tarjeta') lineas.push(ip.ultimaConsulta ? `Última consulta a ONVO: ${fechaSeg(ip.ultimaConsulta)}` : 'Aún no se ha consultado a ONVO');
+  if (p.sinConsulta) lineas.push(`<b style="display:inline;font-size:inherit">⚠️ Este estado puede estar desactualizado.</b> No se puede consultar a ONVO: ${esc(p.sinConsulta)}`);
   if (p.estadoPago === 'fallido' && p.pago && p.pago.ultimoError) lineas.push('Motivo: ' + esc(p.pago.ultimoError));
   const lt = [];
   if (p.codigo) lt.push(`Código <b style="display:inline;font-size:inherit">${esc(p.codigo)}</b> · vence ${dia(p.vence)}`);
@@ -291,7 +299,8 @@ function estados(p) {
 // Acciones: las principales a la izquierda (botones) y las secundarias, discretas, a la derecha.
 function acciones(p) {
   const ip = p.indicadorPago || {};
-  const consultar = p.metodo === 'tarjeta' && p.modo === onvo.modo;
+  // Siempre visible en pagos en línea: si no se puede consultar, el servidor responde por qué (nunca se oculta).
+  const consultar = p.metodo === 'tarjeta';
   const prim = [
     boton(p, 'confirmar', 'b-verde', 'Confirmar pago y enviar tarjeta', p.estado === 'pendiente' && p.metodo !== 'tarjeta'),
     boton(p, 'conciliar', 'b-naranja', 'Verificar pago con ONVO', consultar && !ip.confirmado && p.estado !== 'cancelado'),

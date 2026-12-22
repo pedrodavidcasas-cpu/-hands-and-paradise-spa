@@ -5,7 +5,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -80,6 +80,8 @@ after(async () => {
   for (const d of [dir, perfil]) try { rmSync(d, { recursive: true, force: true }); } catch {}
 });
 
+// Capturas para revisar a ojo: CAPTURAS=<carpeta> npm test
+const foto = async (nombre) => { if (process.env.CAPTURAS) writeFileSync(join(process.env.CAPTURAS, nombre + '.png'), Buffer.from((await cdp('Page.captureScreenshot', { captureBeyondViewport: true })).result.data, 'base64')); };
 async function entrarAlPanel() {
   await cdp('Page.navigate', { url: `http://localhost:${PUERTO}/tarjetas-de-regalo/panel/` });
   await hasta(`document.readyState === 'complete' && !!document.getElementById('clave')`);
@@ -209,6 +211,77 @@ test('panel (navegador): «Reenviar correo», «Cancelar pedido» y «Actualizar
   assert.equal(v.tarjeta.texto, 'No emitida (pedido cancelado)');
   await js(`document.getElementById('recargar').click(); 1`);
   await hasta(`document.getElementById('msg').textContent === 'Lista actualizada.'`);
+});
+
+// Caso real TW3UDD: pedido pagado y reembolsado en parte, pero el despliegue se quedó sin las variables de ONVO de Preview.
+// El botón tiene que estar SIEMPRE en un pedido pagado en línea y, si no se puede consultar, decir por qué.
+test('panel (navegador): el botón de consulta está en todo pedido pagado en línea y funciona, también si falta la configuración', { skip: omitir }, async () => {
+  const { conciliarPedido } = await import('../api/_lib/pagos-tarjetas.mjs');
+  const { POST: webhook } = await import('../api/webhooks/onvo.mjs');
+  const { firmar } = await import('../api/_lib/pagos/onvo.mjs');
+  const id = await nuevoPedido({ pagado: true });
+  await conciliarPedido(id);
+  const p = await db.obtener(id);
+  const pi = p.pago.paymentIntentId;
+  Object.assign(sim.onvo.intentos.get(pi), { status: 'partially_refunded', receivedAmount: 1975000, updatedAt: new Date(Date.now() + 5000).toISOString() });
+  const correos = sim.correo.enviados.length, creaciones = sim.onvo.creaciones.length;
+  // Visible de verdad: con tamaño, sin estar tapado y con el texto correcto, en celular y en computadora.
+  const botonVisible = () => js(`(() => { const b = document.querySelector('[data-id="${id}"] [data-a=conciliar]'); if (!b) return 'no está'; b.scrollIntoView({ block: 'center' });
+    const r = b.getBoundingClientRect(), e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return r.width > 40 && r.height > 20 && (e === b || b.contains(e)) && !b.disabled ? b.textContent.trim() : 'no se puede pulsar'; })()`);
+  const avisoReembolso = () => {
+    const c = JSON.stringify({ id: 'evt_' + randomUUID(), object: 'event', mode: 'test', accountId: 'acc', createdAt: new Date().toISOString(), type: 'refund.succeeded',
+      data: { object: { object: 'refund', id: 're_ui', amount: 1975000, currency: 'CRC', status: 'succeeded', paymentIntentId: pi, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() } } });
+    return webhook(new Request('http://localhost/api/webhooks/onvo', { method: 'POST', headers: { 'x-onvo-signature': firmar(c, 'whsec_simulado') }, body: c }));
+  };
+  const casos = [
+    [{ ONVO_MODE: '' }, /falta ONVO_MODE/, 503],
+    [{ ONVO_MODE: 'live' }, /ONVO está en modo live/, 400],
+    [{ ONVO_SECRET_KEY: '' }, /falta ONVO_SECRET_KEY/, null],
+  ];
+  for (const [cambio, motivo, http] of casos) {
+    const antes = Object.fromEntries(Object.keys(cambio).map((k) => [k, process.env[k]]));
+    Object.assign(process.env, cambio);
+    try {
+      if (http) assert.equal((await avisoReembolso()).status, http, 'así ve ONVO la entrega: no aceptada');
+      await entrarAlPanel();
+      await foto('sin-config-' + Object.keys(cambio)[0] + (cambio.ONVO_MODE || ''));
+      assert.equal(await botonVisible(), 'Volver a consultar ONVO', JSON.stringify(cambio));
+      assert.match((await vista(id, 'conciliar')).pago.texto, motivo, 'el pedido dice por qué no se puede consultar');
+      assert.match(await js(`document.getElementById('modo').textContent`), motivo, 'y también el aviso de arriba');
+      if (http) assert.match(await js(`document.getElementById('diagnostico').textContent`), /Último aviso rechazado: .*(ONVO_MODE|modo test)/);
+      await pulsar(id, 'conciliar', 1);
+      await hasta(`document.getElementById('msg').className.includes('mal')`);
+      assert.match((await vista(id, 'conciliar')).aviso.texto, motivo);
+    } finally { Object.assign(process.env, antes); }
+  }
+  assert.equal((await db.obtener(id)).pago.estadoOnvo, undefined, 'nada cambió mientras no se podía consultar');
+  // Restauradas las variables, un clic pone todo al día.
+  for (const [width, mobile] of [[1280, false], [390, true]]) {
+    await cdp('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile });
+    await entrarAlPanel();
+    for (const pestana of ['pagado', 'todos']) {
+      await js(`document.querySelector('[data-f=${pestana}]').click(); 1`);
+      assert.equal(await botonVisible(), 'Volver a consultar ONVO', width + ' ' + pestana);
+    }
+  }
+  await pulsar(id, 'conciliar');
+  await termino(id, 'conciliar');
+  const v = await vista(id, 'conciliar');
+  await foto('tras-consultar');
+  assert.match(v.aviso.texto, /reembolso parcial \(₡19\.750 de ₡39\.500\).*suspendida/);
+  assert.equal(v.chipPago, 'Reembolso parcial');
+  assert.equal(v.tarjeta.texto, 'Suspendida');
+  // Se recarga la página: lo que se ve sale de la base de datos, no solo de la respuesta.
+  await entrarAlPanel();
+  assert.equal((await vista(id, 'conciliar')).tarjeta.texto, 'Suspendida');
+  assert.equal(await botonVisible(), 'Volver a consultar ONVO');
+  assert.equal((await avisoReembolso()).status, 200, 'ONVO reenvía el aviso y ahora se acepta');
+  await entrarAlPanel();
+  assert.match(await js(`document.querySelector('[data-id="${id}"]').textContent`), /Total reembolsado: ₡19\.750 de ₡39\.500/);
+  const q = await db.obtener(id);
+  assert.equal(q.codigo, p.codigo);
+  assert.equal(sim.correo.enviados.length, correos);
+  assert.equal(sim.onvo.creaciones.length, creaciones);
 });
 
 test('panel (navegador): reembolso parcial sin aviso → «Volver a consultar ONVO» lo muestra y suspende; con ONVO caído el mostrador no la da por buena', { skip: omitir }, async () => {

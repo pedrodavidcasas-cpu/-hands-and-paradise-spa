@@ -199,6 +199,27 @@ function registrarIntento(id, intento) {
   });
 }
 
+// Por qué NO se puede preguntar a ONVO por este pedido en este despliegue (null = sí se puede).
+// Dice el nombre de la variable que falta, nunca su valor.
+export function motivoSinConsulta(p, cfg = onvo.configuracion()) {
+  if (p.metodo !== 'tarjeta') return null;
+  if (!cfg.modo) return `falta ONVO_MODE en este despliegue (debe ser «${p.modo}» para este pedido)`;
+  if (p.modo !== cfg.modo) return `este pedido es de modo ${p.modo}, pero ONVO está en modo ${cfg.modo} en este despliegue`;
+  if (!cfg.llave) return 'falta ONVO_SECRET_KEY en este despliegue';
+  if (!cfg.llave.startsWith(`onvo_${cfg.modo}_secret_key_`)) return `ONVO_SECRET_KEY no es una llave de modo ${cfg.modo}`;
+  return null;
+}
+
+// Último aviso de ONVO que NO se aceptó (se guarda solo el motivo): si no, un rechazo no se ve en el panel.
+const KRECHAZO = 'cert:onvo:ultimo_rechazo';
+const rechazosRecientes = new Map();
+export async function anotarRechazo(motivo) {
+  if (Date.now() - (rechazosRecientes.get(motivo) || 0) < 10_000) return; // no escribir en cada petición basura
+  rechazosRecientes.set(motivo, Date.now());
+  await db.claveGuardar(KRECHAZO, JSON.stringify({ en: new Date().toISOString(), motivo }), 30 * DIA).catch(() => {});
+}
+export const ultimoRechazo = async () => JSON.parse((await db.claveLeer(KRECHAZO)) || 'null');
+
 // ---------- 2. Conciliar: preguntar a ONVO y emitir la tarjeta si el pago es válido ----------
 // Idempotente: se puede llamar muchas veces (webhooks de sesión y de intento, la página de regreso,
 // el botón del panel). Como mucho emite UNA tarjeta por pedido.
@@ -210,8 +231,8 @@ export async function conciliarPedido(id, pista = {}) {
   const cfg = onvo.configuracion();
   let p = await db.obtener(id);
   if (!p || p.metodo !== 'tarjeta') throw new ErrorPedido('Ese pedido no es de pago con tarjeta.');
-  if (!cfg.llave || !cfg.modo || !cfg.llave.startsWith(`onvo_${cfg.modo}_secret_key_`)) throw new ErrorPedido('ONVO no está configurado en este entorno.');
-  if (p.modo !== cfg.modo) throw new ErrorPedido(`Este pedido es de modo ${p.modo}, pero ONVO está en modo ${cfg.modo}.`);
+  const motivo = motivoSinConsulta(p, cfg);
+  if (motivo) throw new ErrorPedido(`No se puede consultar a ONVO: ${motivo}.`);
 
   const esperado = aMenores(p.total);
   const estadosSesion = {};
@@ -362,7 +383,8 @@ async function verificarConOnvo(p) {
   if (!p || p.metodo !== 'tarjeta' || p.estado !== 'pagado') return null;
   try {
     const cfg = onvo.configuracion();
-    if (p.modo !== cfg.modo) throw new Error(`pedido de modo ${p.modo}, ONVO en modo ${cfg.modo}`);
+    const motivo = motivoSinConsulta(p, cfg);
+    if (motivo) throw new Error(motivo);
     const pi = await onvo.obtenerIntento(cfg, p.pago.paymentIntentId);
     if (pi.id !== p.pago.paymentIntentId || typeof pi.status !== 'string') throw new Error('respuesta de ONVO inesperada');
     const nuevos = await consultarReembolsos(cfg, p);
