@@ -107,3 +107,60 @@ test('solo se redirige a páginas de pago de ONVO', () => {
   assert.equal(urlCheckoutValida('javascript:alert(1)'), false);
   assert.equal(urlCheckoutValida(undefined), false);
 });
+
+// ---------- Indicadores del panel (solo presentación) ----------
+import { indicadorPago, indicadorTarjeta } from '../api/_lib/pagos/indicador.mjs';
+const AHORA = Date.parse('2026-12-21T18:00:00Z');
+const tarjetaPagada = (extra = {}) => ({ metodo: 'tarjeta', estado: 'pagado', pagadoEn: '2026-12-21T10:00:00Z', vence: '2027-06-21',
+  pago: { estado: 'pagado', paymentIntentId: 'pi_1', confirmadoEn: '2026-12-21T10:00:00Z', verificadoEn: '2026-12-21T12:00:00Z', intentos: [] }, ...extra });
+
+test('indicador: pago confirmado (webhook o manual) → verde, con fecha de confirmación y última consulta', () => {
+  const i = indicadorPago(tarjetaPagada(), 'pagado');
+  assert.deepEqual(i, { tono: 'verde', titulo: 'Pago confirmado por ONVO', confirmado: true, confirmadoEn: '2026-12-21T10:00:00Z', ultimaConsulta: '2026-12-21T12:00:00Z' });
+});
+
+test('indicador: pedidos antiguos sin confirmadoEn usan la fecha de pago; SINPE sin `metodo` sigue funcionando', () => {
+  const p = tarjetaPagada(); delete p.pago.confirmadoEn; delete p.pago.verificadoEn;
+  const i = indicadorPago(p, 'pagado');
+  assert.equal(i.confirmadoEn, '2026-12-21T10:00:00Z');
+  assert.equal(i.ultimaConsulta, null);
+  assert.deepEqual(indicadorPago({ estado: 'pendiente' }, 'pendiente_pago'), { tono: 'naranja', titulo: 'Pendiente de confirmar el SINPE', confirmado: false, confirmadoEn: null, ultimaConsulta: null });
+  const s = indicadorPago({ estado: 'pagado', pagadoEn: '2026-12-01T00:00:00Z' }, 'pagado');
+  assert.equal(s.titulo, 'Pago SINPE confirmado');
+  assert.equal(s.tono, 'verde');
+  assert.equal(s.confirmadoEn, '2026-12-01T00:00:00Z');
+});
+
+test('indicador: pendiente, procesando, fallido, cancelado y revisión', () => {
+  const pend = { metodo: 'tarjeta', estado: 'pendiente', pago: { estado: 'pendiente', intentos: [], verificadoEn: '2026-12-21T12:00:00Z' } };
+  assert.deepEqual(indicadorPago(pend, 'pendiente_pago'), { tono: 'naranja', titulo: 'Pendiente de pago', confirmado: false, confirmadoEn: null, ultimaConsulta: '2026-12-21T12:00:00Z' });
+  assert.equal(indicadorPago(pend, 'procesando').tono, 'naranja');
+  assert.equal(indicadorPago(pend, 'fallido').tono, 'rojo');
+  assert.equal(indicadorPago({ ...pend, estado: 'cancelado' }, 'cancelado').tono, 'rojo');
+  assert.equal(indicadorPago(pend, 'revision').tono, 'amarillo');
+  const cobroEnCancelado = indicadorPago({ ...pend, estado: 'cancelado', incidencias: [{ detalle: 'x' }] }, 'cancelado');
+  assert.equal(cobroEnCancelado.tono, 'amarillo');
+});
+
+test('indicador: disputa → morado, reembolso → azul, incidencias → amarillo (nunca verde "limpio")', () => {
+  assert.equal(indicadorPago(tarjetaPagada({ disputas: { d: { status: 'needs_response' } } }), 'en_disputa').tono, 'morado');
+  assert.equal(indicadorPago(tarjetaPagada({ disputas: { d: { status: 'lost' } } }), 'pagado').tono, 'morado');
+  const ganada = indicadorPago(tarjetaPagada({ disputas: { d: { status: 'won' } } }), 'pagado');
+  assert.equal(ganada.tono, 'morado');
+  assert.match(ganada.titulo, /hubo disputa/);
+  assert.equal(indicadorPago(tarjetaPagada(), 'reembolsado').tono, 'azul');
+  assert.equal(indicadorPago(tarjetaPagada(), 'reembolso_parcial').tono, 'azul');
+  assert.equal(indicadorPago(tarjetaPagada({ reembolsos: { r: { status: 'pending' } } }), 'pagado').tono, 'azul');
+  assert.equal(indicadorPago(tarjetaPagada({ reembolsos: { r: { status: 'failed' } } }), 'pagado').tono, 'amarillo');
+  assert.equal(indicadorPago(tarjetaPagada({ incidencias: [{ detalle: 'cobro duplicado' }] }), 'pagado').tono, 'amarillo');
+  // un reembolso total sigue contando como pago que SÍ se confirmó
+  assert.equal(indicadorPago(tarjetaPagada(), 'reembolsado').confirmado, true);
+});
+
+test('indicador de la tarjeta de regalo: separado del pago', () => {
+  assert.deepEqual(indicadorTarjeta({ estado: 'pendiente' }, AHORA), { tono: 'gris', texto: 'Sin emitir' });
+  assert.deepEqual(indicadorTarjeta({ estado: 'pagado', vence: '2027-06-21' }, AHORA), { tono: 'verde', texto: 'Activa' });
+  assert.deepEqual(indicadorTarjeta({ estado: 'pagado', vence: '2026-12-01' }, AHORA), { tono: 'rojo', texto: 'Vencida' });
+  assert.deepEqual(indicadorTarjeta({ estado: 'canjeado' }, AHORA), { tono: 'azul', texto: 'Usada' });
+  assert.equal(indicadorTarjeta({ estado: 'cancelado' }, AHORA).texto, 'No emitida (pedido cancelado)');
+});

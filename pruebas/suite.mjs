@@ -29,7 +29,7 @@ export function suite({ almacen }) {
     delete process.env.CERTIFICADOS_SPA_KV_REST_API_TOKEN;
   }
 
-  let sim, db, pedidos, pagos, onvoMod, rutaTarjeta, rutaEstado, rutaReintentar, rutaWebhook, rutaPedido, rutaAdmin, rutaCatalogo;
+  let rutaAdminGet, sim, db, pedidos, pagos, onvoMod, rutaTarjeta, rutaEstado, rutaReintentar, rutaWebhook, rutaPedido, rutaAdmin, rutaCatalogo;
   before(async () => {
     sim = crearSimuladores();
     db = await import('../api/_lib/almacen.mjs');
@@ -43,6 +43,7 @@ export function suite({ almacen }) {
     rutaWebhook = (await import('../api/webhooks/onvo.mjs')).POST;
     rutaPedido = (await import('../api/certificados/pedido.mjs')).POST;
     rutaAdmin = (await import('../api/certificados/admin.mjs')).POST;
+    rutaAdminGet = (await import('../api/certificados/admin.mjs')).GET;
     rutaCatalogo = (await import('../api/certificados/catalogo.mjs')).GET;
   });
   after(() => { sim.restaurar(); rmSync(dir, { recursive: true, force: true }); });
@@ -631,6 +632,48 @@ export function suite({ almacen }) {
       assert.match(r.d.error, /correo/);
       assert.equal(r.d.pedido.correoTarjeta.estado, 'fallido');
     } finally { sim.correo.fallar = false; }
+  });
+
+  test('panel: indicadores de pago y tarjeta (webhook y manual); volver a consultar no cambia la confirmación', async () => {
+    const porWebhook = await pedidoPagado();
+    await webhook(sesionExitosa(porWebhook.s, porWebhook.pi));
+    const manual = await pedidoPagado();
+    const r1 = await admin({ accion: 'conciliar', id: manual.id });
+    for (const { id } of [porWebhook, manual]) {
+      const p0 = await db.obtener(id);
+      assert.ok(p0.pago.confirmadoEn, 'queda la fecha de confirmación del pago');
+      const correos = sim.correo.enviados.length, creaciones = sim.onvo.creaciones.length;
+      await new Promise((r) => setTimeout(r, 5));
+      const r = await admin({ accion: 'conciliar', id });
+      const ip = r.d.pedido.indicadorPago;
+      assert.equal(ip.tono, 'verde');
+      assert.equal(ip.titulo, 'Pago confirmado por ONVO');
+      assert.equal(ip.confirmado, true);
+      assert.equal(ip.confirmadoEn, p0.pago.confirmadoEn, 'volver a consultar no cambia la fecha de confirmación');
+      assert.ok(ip.ultimaConsulta > p0.pago.confirmadoEn, 'sí actualiza la última consulta');
+      assert.deepEqual(r.d.pedido.indicadorTarjeta, { tono: 'verde', texto: 'Activa' });
+      assert.equal(r.d.pedido.codigo, p0.codigo);
+      assert.equal(sim.correo.enviados.length, correos);
+      assert.equal(sim.onvo.creaciones.length, creaciones);
+    }
+    assert.equal(r1.d.pedido.indicadorPago.tono, 'verde');
+    const { d } = await iniciar();
+    const pend = await pedidoDeRef(d.ref);
+    const g = await rutaAdminGet(new Request('http://localhost/api/certificados/admin', { headers: { 'x-clave': 'clave-de-prueba-123', 'x-forwarded-for': ip() } }));
+    const lista = (await g.json()).pedidos;
+    assert.ok(lista.every((p) => p.indicadorPago && p.indicadorTarjeta), 'todos los pedidos (también los antiguos y SINPE) traen indicadores');
+    const vp = lista.find((p) => p.id === pend.id);
+    assert.deepEqual([vp.indicadorPago.tono, vp.indicadorPago.titulo, vp.indicadorPago.confirmado], ['naranja', 'Pendiente de pago', false]);
+    assert.equal(vp.indicadorTarjeta.texto, 'Sin emitir');
+  });
+
+  test('panel: confirmar SINPE devuelve el estado REAL del correo (enviado)', async () => {
+    const e = entrada(); delete e.claveIdempotencia;
+    const { d } = await llamar(rutaPedido, { cuerpo: e });
+    const r = await admin({ accion: 'confirmar', id: d.id });
+    assert.equal(r.status, 200);
+    assert.equal(r.d.pedido.correoTarjeta.estado, 'enviado');
+    assert.deepEqual([r.d.pedido.indicadorPago.tono, r.d.pedido.indicadorPago.titulo], ['verde', 'Pago SINPE confirmado']);
   });
 
   test('panel: confirmar SINPE y cancelar devuelven el pedido listo para pintar; doble confirmación no duplica', async () => {

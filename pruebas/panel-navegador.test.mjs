@@ -93,7 +93,10 @@ const vista = (id, accion) => js(`(() => {
   const a = document.querySelector('[data-id="${id}"]'), b = a && a.querySelector('[data-a=${accion}]'), m = document.getElementById('msg'), r = m.getBoundingClientRect();
   return { cargando: !!(b && b.querySelector('.giro')), textoBoton: b && b.textContent.trim(), todosDesactivados: !!a && [...a.querySelectorAll('button')].every((x) => x.disabled),
     aviso: getComputedStyle(m).display === 'none' ? null : { tipo: m.className.replace('msg', '').trim(), texto: m.textContent, enPantalla: r.top >= 0 && r.bottom <= innerHeight },
-    resultado: a && a.querySelector('.res') ? a.querySelector('.res').textContent : null, chipPago: a && a.querySelector('.chip[class*="p-"]').textContent };
+    resultado: a && a.querySelector('.res') ? a.querySelector('.res').textContent : null, chipPago: a && a.querySelector('[data-ind=pago] b').textContent,
+    pago: a && { tono: a.querySelector('[data-ind=pago]').dataset.tono, texto: a.querySelector('[data-ind=pago]').textContent },
+    tarjeta: a && { tono: a.querySelector('[data-ind=tarjeta]').dataset.tono, texto: a.querySelector('[data-ind=tarjeta] b').textContent },
+    botones: a ? [...a.querySelectorAll('button[data-a]')].map((x) => x.dataset.a + ':' + x.className + ':' + x.textContent.trim()) : [] };
 })()`);
 const termino = (id, accion) => hasta(`(() => { const b = document.querySelector('[data-id="${id}"] [data-a=${accion}]'); return b && !b.disabled && !!document.querySelector('[data-id="${id}"] .res'); })()`);
 
@@ -104,17 +107,28 @@ test('panel (navegador): «Verificar pago con ONVO» en un pago YA confirmado mu
   const antes = await db.obtener(id);
   const correos = sim.correo.enviados.length, creaciones = sim.onvo.creaciones.length;
   await entrarAlPanel();
+  const inicio = await vista(id, 'conciliar');
+  assert.equal(inicio.pago.tono, 'verde');
+  assert.equal(inicio.chipPago, 'Pago confirmado por ONVO');
+  assert.match(inicio.pago.texto, /Confirmado: /);
+  assert.match(inicio.pago.texto, /Última consulta a ONVO: /);
+  assert.equal(inicio.tarjeta.texto, 'Activa', 'el estado de la tarjeta va aparte');
+  assert.deepEqual(inicio.botones.map((b) => b.split(':')[0]).sort(), ['conciliar', 'pdf', 'reenviar']);
+  assert.ok(inicio.botones.includes('conciliar:b-sec:Volver a consultar ONVO'), 'la consulta queda como acción secundaria discreta');
+  assert.ok(!inicio.botones.some((b) => b.includes('Verificar pago con ONVO')));
+  assert.equal(await js(`/Verificado/.test(document.getElementById('lista').textContent)`), false, 'no se usa «Verificado» suelto');
   consultasOnvo = 0;
   await pulsar(id, 'conciliar');
   const durante = await vista(id, 'conciliar');
   assert.equal(durante.cargando, true, 'muestra el indicador de carga');
-  assert.equal(durante.textoBoton, 'Verificando con ONVO…');
+  assert.equal(durante.textoBoton, 'Consultando ONVO…');
   assert.equal(durante.todosDesactivados, true, 'los botones del pedido quedan desactivados');
   await termino(id, 'conciliar');
   const fin = await vista(id, 'conciliar');
   assert.equal(fin.aviso.tipo, 'ok');
   assert.equal(fin.aviso.enPantalla, true, 'el mensaje se ve aunque el pedido esté abajo en la lista');
-  assert.match(fin.aviso.texto, new RegExp(`ya estaba confirmado \\(tarjeta ${antes.codigo}\\)`));
+  assert.match(fin.aviso.texto, new RegExp(`el pago sigue confirmado \\(tarjeta ${antes.codigo}\\)`));
+  assert.equal(fin.pago.tono, 'verde');
   assert.match(fin.resultado, /No se creó otro código ni se envió otro correo/);
   assert.equal(fin.cargando, false);
   assert.equal(fin.todosDesactivados, false, 'los botones vuelven a estar disponibles');
@@ -131,17 +145,26 @@ test('panel (navegador): verificar un pago aprobado sin tarjeta la emite y actua
   const correos = sim.correo.enviados.length;
   await entrarAlPanel();
   await js(`document.querySelector('[data-f=pendiente]').click(); 1`); // pestaña «Por confirmar»
-  assert.equal((await vista(id, 'conciliar')).chipPago, 'Pendiente de pago');
+  const inicio = await vista(id, 'conciliar');
+  assert.equal(inicio.chipPago, 'Pendiente de pago');
+  assert.equal(inicio.pago.tono, 'naranja');
+  assert.match(inicio.pago.texto, /Aún no se ha consultado a ONVO/);
+  assert.equal(inicio.tarjeta.texto, 'Sin emitir');
+  assert.ok(inicio.botones.includes('conciliar:b-naranja:Verificar pago con ONVO'), 'botón principal mientras está pendiente');
+  assert.equal(await js(`/Verificado/.test(document.getElementById('lista').textContent)`), false);
   await pulsar(id, 'conciliar');
   await termino(id, 'conciliar');
   const fin = await vista(id, 'conciliar');
   const p = await db.obtener(id);
-  assert.equal(fin.chipPago, 'Pagado', 'el estado se actualiza solo');
+  assert.equal(fin.chipPago, 'Pago confirmado por ONVO', 'el estado se actualiza solo');
+  assert.equal(fin.pago.tono, 'verde');
+  assert.equal(fin.tarjeta.texto, 'Activa');
+  assert.ok(fin.botones.includes('conciliar:b-sec:Volver a consultar ONVO'), 'el botón principal pasa a ser secundario');
   assert.equal(fin.aviso.tipo, 'ok');
   assert.match(fin.aviso.texto, new RegExp(`Tarjeta ${p.codigo} creada y enviada por correo`));
   assert.equal(fin.aviso.enPantalla, true);
   assert.equal(sim.correo.enviados.length - correos, 2, 'comprador + aviso al spa, una sola vez');
-  assert.ok(await js(`document.querySelector('[data-id="${id}"] .det').textContent.includes('${p.codigo}')`), 'el código aparece en el pedido');
+  assert.ok(await js(`document.querySelector('[data-id="${id}"] [data-ind=tarjeta]').textContent.includes('${p.codigo}')`), 'el código aparece en el pedido');
 });
 
 test('panel (navegador): sin pago y con ONVO caído muestra el estado o el error, y el botón se puede volver a usar', { skip: omitir }, async () => {
@@ -151,7 +174,10 @@ test('panel (navegador): sin pago y con ONVO caído muestra el estado o el error
   await termino(sinPago, 'conciliar');
   let v = await vista(sinPago, 'conciliar');
   assert.equal(v.aviso.tipo, 'info');
-  assert.match(v.aviso.texto, /todavía no registra un pago/);
+  assert.match(v.aviso.texto, /Consulta a ONVO: todavía no hay un pago/);
+  assert.match(v.resultado, /todavía no hay un pago/, 'el resultado queda escrito en el pedido');
+  assert.equal(v.pago.tono, 'naranja');
+  assert.match(v.pago.texto, /Pendiente de pago.*Última consulta a ONVO: /);
   onvoCaido = true;
   try {
     await pulsar(sinPago, 'conciliar', 1);
@@ -178,7 +204,55 @@ test('panel (navegador): «Reenviar correo», «Cancelar pedido» y «Actualizar
   await pulsar(cancelable, 'cancelar', 1);
   await hasta(`/cancelado/.test(document.getElementById('msg').textContent)`);
   v = await vista(cancelable, 'cancelar');
-  assert.equal(v.chipPago, 'Cancelado');
+  assert.equal(v.chipPago, 'Pedido cancelado · sin pago');
+  assert.equal(v.pago.tono, 'rojo');
+  assert.equal(v.tarjeta.texto, 'No emitida (pedido cancelado)');
   await js(`document.getElementById('recargar').click(); 1`);
   await hasta(`document.getElementById('msg').textContent === 'Lista actualizada.'`);
+});
+
+test('panel (navegador): colores por estado; reembolso, disputa y revisión no se ven como pago limpio; SINPE intacto', { skip: omitir }, async () => {
+  const { conciliarPedido } = await import('../api/_lib/pagos-tarjetas.mjs');
+  const pagadoCon = async (cambio) => { const id = await nuevoPedido({ pagado: true }); await conciliarPedido(id); await db.modificar(id, (x) => ({ ...cambio(x), ...x, ...cambio(x) })); return id; };
+  const disputa = await pagadoCon(() => ({ disputas: { dp_1: { id: 'dp_1', status: 'needs_response', amount: 3950000 } } }));
+  const perdida = await pagadoCon(() => ({ disputas: { dp_2: { id: 'dp_2', status: 'lost', amount: 3950000 } } }));
+  const reembolso = await pagadoCon(() => ({ reembolsos: { re_1: { id: 're_1', status: 'succeeded', amount: 3950000 } } }));
+  const parcial = await pagadoCon(() => ({ reembolsos: { re_2: { id: 're_2', status: 'succeeded', amount: 1000000 } } }));
+  const duplicado = await pagadoCon(() => ({ incidencias: [{ tipo: 'cobro_duplicado', clave: 'x', detalle: 'Cobro duplicado de prueba' }] }));
+  const procesando = await nuevoPedido();
+  await db.modificar(procesando, (x) => ({ ...x, pago: { ...x.pago, estado: 'procesando' } }));
+  const rechazado = await nuevoPedido();
+  await db.modificar(rechazado, (x) => ({ ...x, pago: { ...x.pago, estado: 'fallido', ultimoError: 'Fondos insuficientes' } }));
+  const revision = await nuevoPedido();
+  await db.modificar(revision, (x) => ({ ...x, pago: { ...x.pago, estado: 'revision' } }));
+  const { crearPedido } = await import('../api/_lib/pedidos.mjs');
+  const sinpe = (await crearPedido({ idioma: 'es', diseno: 'ocasion-especial', servicios: [{ id: 'relajante-80', cantidad: 1 }], para: 'Ana', de: 'Luis', mensaje: '',
+    comprador: { nombre: 'Luis', correo: 'luis@example.com', telefono: '88888888' }, destinatario: { correo: '' } })).id;
+  // Pedido antiguo: sin `metodo`, como los SINPE de antes de ONVO.
+  await db.modificar(sinpe, (x) => { const { metodo, ...resto } = x; return resto; });
+  await entrarAlPanel();
+  const esperado = {
+    [disputa]: ['morado', 'Pago en disputa'], [perdida]: ['morado', 'Disputa perdida'], [reembolso]: ['azul', 'Pago reembolsado'],
+    [parcial]: ['azul', 'Reembolso parcial'], [duplicado]: ['amarillo', 'Pago confirmado por ONVO · requiere revisión'],
+    [procesando]: ['naranja', 'Pago en proceso'], [rechazado]: ['rojo', 'Pago rechazado'], [revision]: ['amarillo', 'Requiere revisión'],
+    [sinpe]: ['naranja', 'Pendiente de confirmar el SINPE'],
+  };
+  for (const [id, [tono, titulo]] of Object.entries(esperado)) {
+    const v = await vista(id, 'conciliar');
+    assert.equal(v.pago.tono, tono, id + ' ' + titulo);
+    assert.equal(v.chipPago, titulo);
+  }
+  assert.equal((await vista(reembolso, 'pdf')).tarjeta.texto, 'Activa', 'la tarjeta se muestra aparte del reembolso');
+  assert.match((await vista(rechazado, 'conciliar')).pago.texto, /Motivo: Fondos insuficientes/);
+  const vs = await vista(sinpe, 'confirmar');
+  assert.ok(vs.botones.includes('confirmar:b-verde:Confirmar pago y enviar tarjeta'), 'SINPE conserva su confirmación manual');
+  assert.ok(!vs.botones.some((b) => b.startsWith('conciliar')), 'SINPE no tiene botón de ONVO');
+  // Confirmar el SINPE desde el panel sigue funcionando y pasa a verde.
+  await pulsar(sinpe, 'confirmar', 1);
+  await hasta(`/Listo: tarjeta HP-/.test(document.getElementById('msg').textContent)`);
+  const ok = await vista(sinpe, 'pdf');
+  assert.equal(ok.pago.tono, 'verde');
+  assert.equal(ok.chipPago, 'Pago SINPE confirmado');
+  assert.match(ok.pago.texto, /Confirmado: /);
+  assert.doesNotMatch(ok.pago.texto, /ONVO/);
 });

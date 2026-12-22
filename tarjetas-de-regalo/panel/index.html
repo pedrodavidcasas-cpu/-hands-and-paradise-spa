@@ -41,6 +41,27 @@ button:disabled{opacity:.5;cursor:wait}
 .res-ok{background:#0f3320;color:var(--verde)}.res-mal{background:#3a1b1b;color:var(--rojo)}.res-info{background:#3b2f12;color:#facc15}
 .giro{display:inline-block;width:13px;height:13px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:giro .7s linear infinite;vertical-align:-2px;margin-right:7px}
 @keyframes giro{to{transform:rotate(360deg)}}
+.estados{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:8px;margin:10px 0}
+@media (max-width:640px){.estados{grid-template-columns:1fr}}
+.ind{display:flex;gap:10px;align-items:flex-start;border-radius:11px;padding:10px 12px;border:1px solid transparent}
+.ind svg{flex:none;width:22px;height:22px;margin-top:1px}
+.ind .et{display:block;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;opacity:.75}
+.ind b{display:block;font-size:15px;line-height:1.3}
+.ind small{display:block;font-size:12.5px;color:var(--suave);margin-top:2px}
+.t-verde{background:#0f2a1b;border-color:rgba(74,222,128,.35);color:#4ade80}
+.t-naranja{background:#2e1d0c;border-color:rgba(251,146,60,.4);color:#fb923c}
+.t-rojo{background:#2e1515;border-color:rgba(255,138,122,.4);color:#ff8a7a}
+.t-morado{background:#231a3a;border-color:rgba(196,181,253,.4);color:#c4b5fd}
+.t-azul{background:#11243a;border-color:rgba(124,196,255,.4);color:#7cc4ff}
+.t-amarillo{background:#2f2710;border-color:rgba(250,204,21,.45);color:#facc15}
+.t-gris{background:#1f1d1b;border-color:rgba(255,255,255,.1);color:#d6cfc2}
+.acciones{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;border-top:1px solid rgba(255,255,255,.07);padding-top:10px}
+.acciones .prim,.acciones .sec{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.b-sec{background:transparent;color:var(--suave);padding:7px 10px;font-weight:500;font-size:13.5px;text-decoration:underline;text-underline-offset:3px}
+.b-sec:hover:not(:disabled){color:var(--txt)}
+.b-sec.rojo{color:var(--rojo)}
+.b-naranja{background:#ea7a1c;color:#160c02}
+@media (max-width:640px){.acciones{flex-direction:column;align-items:stretch}.acciones .prim button{flex:1 1 auto}.acciones .sec{justify-content:center}}
 .pedido.ocupado{border-color:rgba(207,160,63,.5)}
 .pedido.destello{animation:destello 1.6s ease-out}
 @keyframes destello{from{box-shadow:0 0 0 3px rgba(207,160,63,.75)}to{box-shadow:0 0 0 3px rgba(207,160,63,0)}}
@@ -121,6 +142,7 @@ select{background:var(--ink);border:1px solid rgba(207,160,63,.35);border-radius
 const $ = (id) => document.getElementById(id);
 const colones = (n) => '₡' + String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 const fecha = (iso) => iso ? new Date(iso).toLocaleString('es-CR', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+const fechaSeg = (iso) => iso ? new Date(iso).toLocaleString('es-CR', { dateStyle: 'medium', timeStyle: 'medium' }) : '';
 const dia = (ymd) => ymd ? ymd.split('-').reverse().join('/') : '';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let clave = sessionStorage.getItem('hp-panel') || '';
@@ -211,37 +233,78 @@ function pintar() {
   $('lista').innerHTML = lista.map((p) => `
     <article class="pedido${ocupados.has(p.id) ? ' ocupado' : ''}" data-id="${p.id}" aria-busy="${ocupados.has(p.id)}">
       <div class="top">
-        <div><span class="id">${p.id}</span><span class="estado e-${p.estado}">${{ pendiente: p.metodo === 'tarjeta' ? 'Sin tarjeta aún' : 'Por confirmar', pagado: 'Activa', canjeado: 'Usada', cancelado: 'Cancelado' }[p.estado]}</span>${p.idioma === 'en' ? '<span class="estado" style="background:#1b2a3a;color:#7cc4ff">Inglés</span>' : ''}
-          <span class="chip c-${p.metodo}">${p.metodo === 'tarjeta' ? 'Tarjeta' : 'SINPE'}</span><span class="chip p-${p.estadoPago}">${NOMBRE_PAGO[p.estadoPago] || esc(p.estadoPago)}</span>${p.modo === 'test' ? '<span class="chip c-prueba">PRUEBA</span>' : ''}</div>
+        <div><span class="id">${p.id}</span><span class="chip c-${p.metodo}">${p.metodo === 'tarjeta' ? 'Tarjeta' : 'SINPE'}</span>${p.modo === 'test' ? '<span class="chip c-prueba">PRUEBA</span>' : ''}${p.idioma === 'en' ? '<span class="chip" style="background:#1b2a3a;color:#7cc4ff">Inglés</span>' : ''}</div>
         <div class="monto">${colones(p.total)} <span style="font-size:12px;color:var(--suave)">CRC</span></div>
       </div>
+      ${estados(p)}
       ${p.alertas && p.alertas.length ? `<ul class="alertas">${p.alertas.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>` : ''}
       <div class="det">
         ${p.servicios.map((s) => esc(s.nombreEs || s.nombre)).join(' · ')}<br>
         Para <b>${esc(p.para)}</b> · De <b>${esc(p.de)}</b><br>
         Compró: <b>${esc(p.comprador.nombre)}</b> · ${esc(p.comprador.correo)} · <a href="https://wa.me/${esc(p.comprador.telefono.replace(/\D/g, '').replace(/^(?!506)(\d{8})$/, '506$1'))}" target="_blank" rel="noopener" style="color:#cfa03f">WhatsApp ${esc(p.comprador.telefono)}</a>
         ${p.destinatario.correo ? `<br>Tarjeta también para: ${esc(p.destinatario.correo)}` : ''}
-        <br>Pedido: ${fecha(p.creado)}${p.pagadoEn ? ` · Pago confirmado ${fecha(p.pagadoEn)}${p.confirmadoPor === 'onvo' ? ' (ONVO)' : ''}` : ''}${p.codigo ? ` · Código <b>${p.codigo}</b> · Vence ${dia(p.vence)}` : ''}${p.canjeadoEn ? ` · Usada ${fecha(p.canjeadoEn)}` : ''}
-        ${p.metodo === 'tarjeta' ? `<br>ONVO: ${p.pago.paymentIntentId ? `pago <b>${esc(p.pago.paymentIntentId)}</b>` : 'sin pago confirmado'} · ${p.pago.intentos.length} intento${p.pago.intentos.length === 1 ? '' : 's'} de pago${p.pago.ultimoError ? ` · Último error: ${esc(p.pago.ultimoError)}` : ''}${p.pago.verificadoEn ? ` · Verificado ${fecha(p.pago.verificadoEn)}` : ''}` : ''}
+        <br>Pedido creado: ${fecha(p.creado)}
+        ${p.metodo === 'tarjeta' && p.pago ? `<br>ONVO: ${p.pago.paymentIntentId ? `pago <b>${esc(p.pago.paymentIntentId)}</b>` : 'sin pago registrado'} · ${(p.pago.intentos || []).length} intento${(p.pago.intentos || []).length === 1 ? '' : 's'} de pago${p.pago.ultimoError && p.estadoPago !== 'fallido' ? ` · Último error: ${esc(p.pago.ultimoError)}` : ''}` : ''}
         ${p.correoTarjeta ? `<br>Correo de la tarjeta: <b>${NOMBRE_CORREO[p.correoTarjeta.estado] || esc(p.correoTarjeta.estado)}</b>${p.correoTarjeta.enviadoEn ? ' · ' + fecha(p.correoTarjeta.enviadoEn) : ''}${p.correoTarjeta.error ? ' · ' + esc(p.correoTarjeta.error) : ''}` : ''}
         ${Object.values(p.reembolsos || {}).map((r) => `<br>Reembolso ${esc(r.id)}: ${colones((r.amount || 0) / 100)} · ${esc(r.status)}`).join('')}
         ${Object.values(p.disputas || {}).map((d) => `<br>Disputa ${esc(d.id)}: ${colones((d.amount || 0) / 100)} · ${esc(d.status)}${d.reason ? ' · ' + esc(d.reason) : ''}`).join('')}
-        ${(p.reembolsos && Object.keys(p.reembolsos).length) || (p.disputas && Object.keys(p.disputas).length) ? `<br>Tarjeta ${p.estado === 'canjeado' ? '<b>YA USADA</b>' : p.codigo ? 'sin usar' : 'no emitida'}.` : ''}
       </div>
       ${resultados[p.id] ? `<div class="res res-${resultados[p.id].tipo}" role="status">${esc(resultados[p.id].texto)}<small>${resultados[p.id].hora}</small></div>` : ''}
-      <div class="fila">
-        ${boton(p, 'confirmar', 'b-verde', 'Confirmar pago y enviar tarjeta', p.estado === 'pendiente' && p.metodo !== 'tarjeta')}
-        ${boton(p, 'conciliar', 'b-gris', 'Verificar pago con ONVO', p.metodo === 'tarjeta' && p.modo === onvo.modo)}
-        ${boton(p, 'cancelar', 'b-rojo', 'Cancelar pedido', p.estado === 'pendiente')}
-        ${boton(p, 'pdf', 'b-gris', 'Ver PDF', !!p.codigo)}
-        ${boton(p, 'reenviar', 'b-gris', 'Reenviar correo', p.estado === 'pagado')}
-      </div>
+      ${acciones(p)}
     </article>`).join('');
 }
+const ICONO = {
+  verde: '<path d="M20 6 9 17l-5-5"/>',
+  naranja: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  rojo: '<circle cx="12" cy="12" r="9"/><path d="m15 9-6 6M9 9l6 6"/>',
+  morado: '<path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z"/><path d="M12 8v5M12 16.5v.5"/>',
+  azul: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+  amarillo: '<path d="M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
+  gris: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M12 7v13M3 12h18M12 7c-2-4-6-4-6-1s6 1 6 1 6 2 6-1-4-3-6 1"/>',
+};
+const icono = (tono) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONO[tono] || ICONO.gris}</svg>`;
+
+// Dos indicadores separados: el estado del PAGO y el estado de la TARJETA DE REGALO.
+function estados(p) {
+  const ip = p.indicadorPago || { tono: 'gris', titulo: NOMBRE_PAGO[p.estadoPago] || p.estadoPago };
+  const it = p.indicadorTarjeta || { tono: 'gris', texto: p.estado };
+  const lineas = [];
+  if (ip.confirmadoEn) lineas.push(`Confirmado: ${fecha(ip.confirmadoEn)}`);
+  if (p.metodo === 'tarjeta') lineas.push(ip.ultimaConsulta ? `Última consulta a ONVO: ${fechaSeg(ip.ultimaConsulta)}` : 'Aún no se ha consultado a ONVO');
+  if (p.estadoPago === 'fallido' && p.pago && p.pago.ultimoError) lineas.push('Motivo: ' + esc(p.pago.ultimoError));
+  const lt = [];
+  if (p.codigo) lt.push(`Código <b style="display:inline;font-size:inherit">${esc(p.codigo)}</b> · vence ${dia(p.vence)}`);
+  if (p.canjeadoEn) lt.push('Usada el ' + fecha(p.canjeadoEn));
+  if (p.modo === 'test' && p.codigo) lt.push('Compra de prueba: no válida en el spa');
+  if (p.estado === 'pagado' && ['morado', 'azul', 'amarillo'].includes(ip.tono)) lt.push('⚠️ Revisa el estado del pago antes de aceptarla');
+  return `<div class="estados">
+    <div class="ind t-${ip.tono}" data-ind="pago" data-tono="${ip.tono}">${icono(ip.tono)}<div><span class="et">Pago</span><b>${esc(ip.titulo)}</b>${lineas.map((l) => `<small>${l}</small>`).join('')}</div></div>
+    <div class="ind t-${it.tono}" data-ind="tarjeta" data-tono="${it.tono}">${icono(it.tono === 'verde' ? 'gris' : it.tono)}<div><span class="et">Tarjeta de regalo</span><b>${esc(it.texto)}</b>${lt.map((l) => `<small>${l}</small>`).join('')}</div></div>
+  </div>`;
+}
+
+// Acciones: las principales a la izquierda (botones) y las secundarias, discretas, a la derecha.
+function acciones(p) {
+  const ip = p.indicadorPago || {};
+  const consultar = p.metodo === 'tarjeta' && p.modo === onvo.modo;
+  const prim = [
+    boton(p, 'confirmar', 'b-verde', 'Confirmar pago y enviar tarjeta', p.estado === 'pendiente' && p.metodo !== 'tarjeta'),
+    boton(p, 'conciliar', 'b-naranja', 'Verificar pago con ONVO', consultar && !ip.confirmado && p.estado !== 'cancelado'),
+    boton(p, 'pdf', 'b-gris', 'Ver PDF', !!p.codigo),
+    boton(p, 'reenviar', 'b-gris', 'Reenviar correo', p.estado === 'pagado'),
+  ].join('');
+  const sec = [
+    boton(p, 'conciliar', 'b-sec', 'Volver a consultar ONVO', consultar && (ip.confirmado || p.estado === 'cancelado')),
+    boton(p, 'cancelar', 'b-sec rojo', 'Cancelar pedido', p.estado === 'pendiente'),
+  ].join('');
+  return `<div class="acciones"><div class="prim">${prim}</div><div class="sec">${sec}</div></div>`;
+}
+
 function boton(p, accion, clase, texto, visible) {
   if (!visible) return '';
   const enCurso = ocupados.get(p.id);
-  const contenido = enCurso === accion ? `<span class="giro" aria-hidden="true"></span>${TEXTO_OCUPADO[accion]}` : texto;
+  const ocupadoTexto = accion === 'conciliar' && clase.includes('b-sec') ? 'Consultando ONVO…' : TEXTO_OCUPADO[accion];
+  const contenido = enCurso === accion ? `<span class="giro" aria-hidden="true"></span>${ocupadoTexto}` : texto;
   return `<button class="${clase}" data-a="${accion}"${enCurso ? ' disabled aria-busy="true"' : ''}>${contenido}</button>`;
 }
 
@@ -254,15 +317,15 @@ function mensajeConciliar(d) {
   if (d.resultado === 'ya_pagado') {
     const extra = d.correoReintentado ? ` Se reintentó el correo pendiente: ${NOMBRE_CORREO[c.estado] || c.estado}.` : ' No se creó otro código ni se envió otro correo.';
     const alerta = p.alertas && p.alertas.length ? ' Hay alertas en este pedido: revísalas.' : '';
-    return { tipo: alerta || (c.estado && !correoOk) ? 'info' : 'ok', texto: `Pago verificado con ONVO: ya estaba confirmado (tarjeta ${p.codigo}).${extra}${alerta}` };
+    return { tipo: alerta || (c.estado && !correoOk) ? 'info' : 'ok', texto: `Consulta a ONVO: el pago sigue confirmado (tarjeta ${p.codigo}).${extra}${alerta}` };
   }
   const textos = {
-    procesando: { tipo: 'info', texto: 'ONVO indica que el pago se está procesando. Vuelve a verificar en unos minutos.' },
-    fallido: { tipo: 'mal', texto: `ONVO indica que el pago fue rechazado${p.pago && p.pago.ultimoError ? ': ' + p.pago.ultimoError : ''}. No se emitió ninguna tarjeta.` },
-    revision: { tipo: 'mal', texto: 'ONVO registra un pago que no coincide con el pedido. No se emitió la tarjeta: revisa las alertas.' },
-    cancelado: { tipo: 'info', texto: 'El pedido está cancelado y ONVO no registra ningún pago exitoso.' },
+    procesando: { tipo: 'info', texto: 'Consulta a ONVO: el pago se está procesando. Vuelve a consultar en unos minutos.' },
+    fallido: { tipo: 'mal', texto: `Consulta a ONVO: el pago fue rechazado${p.pago && p.pago.ultimoError ? ': ' + p.pago.ultimoError : ''}. No se emitió ninguna tarjeta.` },
+    revision: { tipo: 'mal', texto: 'Consulta a ONVO: hay un pago que no coincide con el pedido. No se emitió la tarjeta: revisa las alertas.' },
+    cancelado: { tipo: 'info', texto: 'Consulta a ONVO: el pedido está cancelado y no hay ningún pago exitoso.' },
   };
-  return textos[p.estadoPago] || { tipo: 'info', texto: 'ONVO todavía no registra un pago para este pedido (el cliente no ha pagado o no terminó el pago). No se hizo ningún cambio.' };
+  return textos[p.estadoPago] || { tipo: 'info', texto: 'Consulta a ONVO: todavía no hay un pago para este pedido (el cliente no ha pagado o no terminó el pago). No se hizo ningún cambio.' };
 }
 
 function mensajeAccion(a, d) {

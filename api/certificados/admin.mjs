@@ -10,10 +10,16 @@ import { json, leerJson, verificarClave } from '../_lib/http.mjs';
 import { MODO_ALMACEN, NOMBRE_ALMACEN, ALMACEN_PREVIEW } from '../_lib/almacen.mjs';
 import { MODO_CORREO } from '../_lib/correo.mjs';
 import { ErrorOnvo } from '../_lib/pagos/onvo.mjs';
+import { indicadorPago, indicadorTarjeta } from '../_lib/pagos/indicador.mjs';
 import { conciliarPedido, estadoVisible, alertas, listarEventos, reprocesarEvento, configuracion } from '../_lib/pagos-tarjetas.mjs';
 
 // Pedido tal como lo muestra el panel (con el estado del pago y las alertas ya calculados).
-const vista = (p) => p && { ...p, metodo: p.metodo || 'sinpe', estadoPago: estadoVisible(p), alertas: alertas(p) };
+const vista = (p) => {
+  if (!p) return p;
+  const q = { ...p, metodo: p.metodo || 'sinpe' };
+  const estadoPago = estadoVisible(q);
+  return { ...q, estadoPago, alertas: alertas(q), indicadorPago: indicadorPago(q, estadoPago), indicadorTarjeta: indicadorTarjeta(q) };
+};
 
 // Una sola acción a la vez por pedido (doble clic, dos pestañas o dos personas en el panel).
 // Las operaciones ya son seguras ante concurrencia (código y emisión atómicos); esto además evita
@@ -56,7 +62,10 @@ export async function POST(req) {
   try { b = await leerJson(req); } catch { return json({ error: 'Datos inválidos.' }, 400); }
   try {
     switch (b.accion) {
-      case 'confirmar': return json({ pedido: vista(await conBloqueo(b.id, () => confirmarPago(b.id))) });
+      case 'confirmar': {
+        await conBloqueo(b.id, () => confirmarPago(b.id));
+        return json({ pedido: vista(await obtener(b.id)) }); // releído: incluye el resultado del correo
+      }
       case 'cancelar': return json({ pedido: vista(await conBloqueo(b.id, () => cancelar(b.id))) });
       case 'canjear': return json({ pedido: vista(await canjear(b.codigo)) });
       case 'reenviar': return await conBloqueo(b.id, async () => {
