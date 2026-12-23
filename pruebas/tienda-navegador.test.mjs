@@ -79,7 +79,8 @@ for (const [idioma, P] of Object.entries(PAGINAS)) {
           desborde: document.documentElement.scrollWidth - innerWidth, nota: document.getElementById('medios-nota').textContent,
           marcado: document.querySelector('input[name=metodo]:checked').value };
       })()`);
-      assert.deepEqual(v.textos, [P.tarjetas, 'Google Pay', 'Apple Pay', 'Credix']);
+      assert.deepEqual(v.textos, [P.tarjetas, 'Google Pay', 'Apple Pay']);
+      assert.equal(await js(`/credix/i.test(document.documentElement.outerHTML)`), false, 'Credix no se ofrece');
       assert.deepEqual(v.alts, ['Visa', 'Mastercard', 'American Express']);
       assert.deepEqual([v.deforma, v.vacias], [[], []], `logos a ${ancho}px`);
       assert.equal(v.fuera, 0, `nada se sale de la caja a ${ancho}px`);
