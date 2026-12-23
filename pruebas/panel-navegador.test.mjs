@@ -372,3 +372,56 @@ test('panel (navegador): colores por estado; reembolso, disputa y revisión no s
   assert.match(ok.pago.texto, /Confirmado: /);
   assert.doesNotMatch(ok.pago.texto, /ONVO/);
 });
+
+test('panel (navegador): el ojo muestra y oculta la contraseña, en celular y computadora, sin enviar el formulario', { skip: omitir }, async () => {
+  const estado = () => js(`(() => { const c = document.getElementById('clave'), b = document.getElementById('ver-clave'), r = b.getBoundingClientRect(), k = c.getBoundingClientRect(), v = (s) => getComputedStyle(b.querySelector(s)).display !== 'none';
+    return { tipo: c.type, valor: c.value, abierto: v('.abierto'), tachado: v('.tachado'), etiqueta: b.getAttribute('aria-label'), x: r.left + r.width / 2, y: r.top + r.height / 2, ancho: r.width, alto: r.height,
+      derecha: Math.round(k.right - r.right), dentro: r.top >= k.top && r.bottom <= k.bottom, foco: document.activeElement === c, cursor: c.selectionStart,
+      sigueEnLogin: document.getElementById('app').hidden, error: document.getElementById('login-error').textContent, desborde: document.documentElement.scrollWidth - innerWidth, entrar: document.querySelector('#login .b-oro').textContent }; })()`);
+  try {
+    for (const ancho of [320, 390, 1280]) {
+      const movil = ancho < 800;
+      await cdp('Emulation.setDeviceMetricsOverride', { width: ancho, height: 844, deviceScaleFactor: 2, mobile: movil });
+      await cdp('Emulation.setTouchEmulationEnabled', { enabled: movil });
+      await js(`sessionStorage.clear(); 1`); // sin la sesión de la prueba anterior
+      await cdp('Page.navigate', { url: 'about:blank' });
+      await hasta(`location.href === 'about:blank'`);
+      await cdp('Page.navigate', { url: `http://localhost:${PUERTO}/tarjetas-de-regalo/panel/` });
+      await hasta(`document.readyState === 'complete' && !!document.getElementById('ver-clave')`);
+      await js(`document.getElementById('clave').focus(); 1`);
+      const pulsarOjo = async ({ x, y }) => {
+        if (movil) { await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); }
+        else for (const type of ['mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+      };
+      await cdp('Input.insertText', { text: 'clave-de-prue' });
+      let v = await estado();
+      assert.deepEqual([v.tipo, v.abierto, v.tachado, v.etiqueta], ['password', true, false, 'Mostrar contraseña'], 'oculta por defecto');
+      assert.ok(v.derecha >= 0 && v.derecha <= 2 && v.dentro, 'el ojo va dentro del campo, a la derecha');
+      assert.ok(v.ancho >= 40 && v.alto >= 38, `fácil de tocar (${v.ancho}x${v.alto})`);
+      assert.ok(v.desborde <= 0);
+      await foto(`login-${ancho}-oculta`);
+      await pulsarOjo(v);
+      await hasta(`document.getElementById('clave').type === 'text'`);
+      await cdp('Input.insertText', { text: 'ba' }); // se sigue escribiendo sin volver a tocar el campo
+      v = await estado();
+      assert.deepEqual([v.valor, v.abierto, v.tachado, v.etiqueta, v.foco, v.cursor], ['clave-de-prueba', false, true, 'Ocultar contraseña', true, 15]);
+      await foto(`login-${ancho}-visible`);
+      await pulsarOjo(v);
+      await hasta(`document.getElementById('clave').type === 'password'`);
+      v = await estado();
+      assert.deepEqual([v.valor, v.abierto, v.tachado, v.sigueEnLogin, v.error], ['clave-de-prueba', true, false, true, ''], 'el ojo no envía el formulario');
+      // Entrar con la contraseña a la vista: funciona igual y queda oculta también al salir.
+      await pulsarOjo(v);
+      await hasta(`document.getElementById('clave').type === 'text'`);
+      await cdp('Input.insertText', { text: '-123' });
+      for (const type of ['keyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: type === 'keyDown' ? '\r' : undefined });
+      await hasta(`!document.getElementById('app').hidden`);
+      await js(`document.getElementById('salir').click(); 1`);
+      v = await estado();
+      assert.deepEqual([v.tipo, v.abierto, v.sigueEnLogin, v.entrar], ['password', true, true, 'Entrar']);
+    }
+  } finally {
+    await cdp('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  }
+});

@@ -68,6 +68,15 @@ button:disabled{opacity:.5;cursor:wait}
 .aviso{background:#3b2f12;color:#facc15;border-radius:9px;padding:9px 12px;font-size:13.5px;margin-bottom:14px}
 .vacio{color:var(--suave);text-align:center;padding:20px}
 #login{max-width:380px;margin:12vh auto}
+.campo-clave{position:relative;flex:1;min-width:0}
+.campo-clave input{width:100%;padding-right:48px}
+.campo-clave input::-ms-reveal{display:none} /* Edge trae su propio ojo: que no salgan dos */
+#ver-clave{position:absolute;top:0;right:0;bottom:0;width:44px;padding:0;display:grid;place-items:center;background:transparent;color:var(--suave);touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#ver-clave:hover,#ver-clave.viendo{color:var(--oro)}
+#ver-clave:focus-visible{outline:2px solid var(--oro);outline-offset:-3px}
+#ver-clave svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#ver-clave .tachado,#ver-clave.viendo .abierto{display:none}
+#ver-clave.viendo .tachado{display:block}
 .chip{display:inline-block;font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 9px;margin-left:6px;vertical-align:2px;letter-spacing:.03em}
 .c-sinpe{background:#1d2a22;color:#86efac}.c-tarjeta{background:#22203a;color:#c4b5fd}.c-prueba{background:#3b2f12;color:#facc15}
 .p-pendiente_pago{background:#3b2f12;color:#facc15}.p-procesando{background:#1b2a3a;color:var(--azul)}.p-pagado{background:#0f3320;color:var(--verde)}
@@ -93,7 +102,7 @@ select{background:var(--ink);border:1px solid rgba(207,160,63,.35);border-radius
   <form id="login" class="caja">
     <h2>Entrar</h2>
     <p style="color:var(--suave);font-size:14px;margin-top:0">Escribe la clave del panel.</p>
-    <div class="fila"><input type="password" id="clave" autocomplete="current-password" style="flex:1" required><button class="b-oro">Entrar</button></div>
+    <div class="fila"><div class="campo-clave"><input type="password" id="clave" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="Contraseña" required><button type="button" id="ver-clave" aria-label="Mostrar contraseña" aria-controls="clave"><svg class="abierto" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="tachado" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M4 20 20 4"/></svg></button></div><button class="b-oro">Entrar</button></div>
     <p id="login-error" style="color:var(--rojo);margin:8px 0 0"></p>
   </form>
 
@@ -467,11 +476,23 @@ $('f-canje').addEventListener('submit', async (e) => {
   });
 });
 
+// Ojo del campo: solo cambia cómo se ve la contraseña. Se vuelve a ocultar al enviar el formulario.
+function verClave(ver) {
+  const c = $('clave'), b = $('ver-clave'), pos = [c.selectionStart, c.selectionEnd];
+  c.type = ver ? 'text' : 'password';
+  b.classList.toggle('viendo', ver);
+  b.setAttribute('aria-label', ver ? 'Ocultar contraseña' : 'Mostrar contraseña');
+  c.setSelectionRange(...pos); // el cursor se queda donde estaba
+}
+$('ver-clave').addEventListener('mousedown', (e) => e.preventDefault()); // no cierra el teclado del celular
+$('ver-clave').addEventListener('click', () => verClave($('clave').type === 'password'));
+
 $('login').addEventListener('submit', async (e) => {
   e.preventDefault();
   clave = $('clave').value;
+  verClave(false);
   $('login-error').textContent = '';
-  await conCarga(e.submitter || $('login').querySelector('button'), 'Entrando…', async () => {
+  await conCarga(e.submitter || $('login').querySelector('.b-oro'), 'Entrando…', async () => {
     try { await cargar(); entrar(); } catch (ex) { $('login-error').textContent = ex.message; }
   });
 });
