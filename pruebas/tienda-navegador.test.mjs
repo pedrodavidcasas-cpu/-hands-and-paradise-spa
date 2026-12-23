@@ -58,8 +58,8 @@ async function abrir(ruta, ancho) {
 }
 
 const PAGINAS = {
-  es: { ruta: '/tarjetas-de-regalo/', tarjetas: 'Tarjetas de crédito y débito', aviso: /depende de tu dispositivo y de tu tarjeta/, boton: /^Ir al pago seguro · ₡/ },
-  en: { ruta: '/en/gift-cards/', tarjetas: 'Credit and debit cards', aviso: /depends on your device and your card/, boton: /^Go to secure payment · ₡/ },
+  es: { ruta: '/tarjetas-de-regalo/', aviso: /depende de tu dispositivo y de tu tarjeta/, boton: /^Ir al pago seguro · ₡/ },
+  en: { ruta: '/en/gift-cards/', aviso: /depends on your device and your card/, boton: /^Go to secure payment · ₡/ },
 };
 for (const [idioma, P] of Object.entries(PAGINAS)) {
   test(`tienda (${idioma}): medios de pago con logos y aviso, sin desbordes en celular ni escritorio`, { skip: omitir }, async () => {
@@ -77,11 +77,17 @@ for (const [idioma, P] of Object.entries(PAGINAS)) {
           apretados: [...m.querySelectorAll('.logo')].filter((x) => { const r = x.getBoundingClientRect(), t = x.closest('.medio').getBoundingClientRect(); return r.left < t.left || r.right > t.right; }).length,
           descentrados: imgs.filter((i) => { const r = i.getBoundingClientRect(), t = i.closest('.logo').getBoundingClientRect(); return Math.abs(r.left + r.right - t.left - t.right) > 3 || Math.abs(r.top + r.bottom - t.top - t.bottom) > 3; }).map((i) => i.src),
           desborde: document.documentElement.scrollWidth - innerWidth, nota: document.getElementById('medios-nota').textContent,
+          filas: Object.values(Object.groupBy([...m.querySelectorAll('.medio')], (x) => Math.round(x.getBoundingClientRect().top))).map((l) => l.length),
+          tamanos: new Set([...m.querySelectorAll('.medio')].map((x) => { const r = x.getBoundingClientRect(); return Math.round(r.width) + 'x' + Math.round(r.height); })).size,
+          primero: document.querySelector('input[name=metodo]').value,
           marcado: document.querySelector('input[name=metodo]:checked').value };
       })()`);
-      assert.deepEqual(v.textos, [P.tarjetas, 'Google Pay', 'Apple Pay']);
-      assert.equal(await js(`/credix/i.test(document.documentElement.outerHTML)`), false, 'Credix no se ofrece');
-      assert.deepEqual(v.alts, ['Visa', 'Mastercard', 'American Express']);
+      assert.deepEqual(v.textos, ['Visa', 'Mastercard', 'Google Pay', 'Apple Pay']);
+      assert.equal(await js(`/credix|amex|american\\s*express/i.test(document.documentElement.outerHTML)`), false, 'ni Credix ni American Express se ofrecen');
+      assert.deepEqual(v.alts, [], 'el nombre visible ya describe cada logo');
+      assert.deepEqual(v.filas, ancho < 800 ? [2, 2] : [4], `distribución a ${ancho}px`);
+      assert.equal(v.tamanos, 1, `los cuatro cuadros miden lo mismo a ${ancho}px`);
+      assert.equal(v.primero, 'sinpe', 'SINPE Móvil va arriba');
       assert.deepEqual([v.deforma, v.vacias], [[], []], `logos a ${ancho}px`);
       assert.equal(v.fuera, 0, `nada se sale de la caja a ${ancho}px`);
       assert.deepEqual(v.descentrados, [], `logos centrados a ${ancho}px`);

@@ -104,17 +104,16 @@ input:focus,textarea:focus,button:focus-visible,.diseno:focus-visible{outline:2p
 /* Logos oficiales de los medios de pago en línea (no recolorear ni deformar) */
 .medios{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
 .medio{display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:7px;min-width:0;padding:10px 6px 8px;border:1px solid rgba(207,160,63,.16);border-radius:12px;background:var(--ink);font-size:12.5px;line-height:1.25;color:var(--txt);text-align:center}
-.medio.ancho{grid-column:1/-1}
-.logos{display:flex;gap:8px;justify-content:center}
 .logo{display:grid;place-items:center;width:58px;height:38px;border-radius:6px;background:#fff}
 .logo img{display:block;width:auto;height:auto;max-width:46px;max-height:27px}
 .logo.marca-oficial{background:none}
 .logo.marca-oficial img{max-width:none;max-height:none;height:38px}
-.logo .amex{max-height:30px}
 /* El archivo de Google trae su margen de respeto incluido: se agranda para que la marca iguale a las demás */
 .logo.marca-oficial .gpay{height:56px;margin:-9px -13px}
 @media(max-width:380px){.metodo .medios{margin-left:-31px;gap:6px}.medio{padding-inline:2px}}
-.metodo .detalle{flex:1;min-width:0}
+.metodo .detalle{flex:1;min-width:0;container-type:inline-size}
+/* Cuatro cuadros iguales: 2×2 en celular, en una fila cuando hay espacio */
+@container (min-width:400px){.medios{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .metodo .medios-nota{margin-top:9px;font-size:12.5px}
 .prueba{display:inline-block;background:#3b2f12;color:#facc15;border-radius:999px;font:600 11px Jost;letter-spacing:.06em;padding:2px 9px;margin-left:6px;vertical-align:2px;text-transform:uppercase}
 #estado-pago{max-width:620px;margin:0 auto;text-align:center}
@@ -192,9 +191,10 @@ input:focus,textarea:focus,button:focus-visible,.diseno:focus-visible{outline:2p
           <fieldset class="metodos oculto" id="metodos">
             <legend>Payment method</legend>
             <label class="metodo"><input type="radio" name="metodo" value="sinpe" checked><span><b>SINPE Móvil</b><small>Send the SINPE payment and the receipt, and we’ll email you the gift card.</small></span></label>
-            <label class="metodo"><input type="radio" name="metodo" value="tarjeta" aria-labelledby="metodo-linea" aria-describedby="metodo-linea-info medios-nota"><span class="detalle"><b><span id="metodo-linea">Pay online</span><span class="prueba oculto" id="metodo-prueba">Test mode</span></b><small id="metodo-linea-info">Secure payment on the ONVO Pay page. The gift card is emailed to you as soon as the payment is confirmed.</small>
+            <label class="metodo"><input type="radio" name="metodo" value="tarjeta" aria-labelledby="metodo-linea" aria-describedby="metodo-linea-info medios-nota"><span class="detalle"><b><span id="metodo-linea">Pay online</span><span class="prueba oculto" id="metodo-prueba">Test mode</span></b><small id="metodo-linea-info">Secure credit or debit card payment on the ONVO Pay page. The gift card is emailed to you as soon as the payment is confirmed.</small>
               <span class="medios" id="medios">
-                <span class="medio ancho"><span class="logos"><span class="logo"><img src="/img/pagos/visa.webp" alt="Visa" width="240" height="78"></span><span class="logo"><img src="/img/pagos/mastercard.svg" alt="Mastercard" width="999" height="776"></span><span class="logo"><img class="amex" src="/img/pagos/amex.svg" alt="American Express" width="45" height="45"></span></span>Credit and debit cards</span>
+                <span class="medio"><span class="logo"><img src="/img/pagos/visa.webp" alt="" width="240" height="78"></span>Visa</span>
+                <span class="medio"><span class="logo"><img src="/img/pagos/mastercard.svg" alt="" width="999" height="776"></span>Mastercard</span>
                 <span class="medio"><span class="logo marca-oficial"><img class="gpay" src="/img/pagos/google-pay.svg" alt="" width="1094" height="742"></span>Google Pay</span>
                 <span class="medio"><span class="logo marca-oficial"><img src="/img/pagos/apple-pay.svg" alt="" width="166" height="106"></span>Apple Pay</span>
               </span>
