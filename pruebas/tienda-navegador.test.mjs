@@ -116,4 +116,101 @@ test('tienda: con SINPE se registra el pedido sin tocar ONVO y se muestran las i
   assert.match(await js(`document.getElementById('p-num').textContent`), /6463-?1733/);
   assert.match(await js(`document.getElementById('p-id').textContent`), /^P/);
   assert.equal(sim.onvo.llamadas, llamadas);
+  // La pantalla final de SINPE no lleva nada de la confirmación de ONVO: solo su botón de comprobante.
+  assert.deepEqual(await js(VISIBLES), ['p-wa']);
+  assert.doesNotMatch(await js(`document.querySelector('main').innerText`), /Reserva tu experiencia|Consultar disponibilidad/i);
+  await captura('sinpe-final-es-390');
 });
+
+// ---------- reserva previa ----------
+const VISIBLES = `[...document.querySelectorAll('main a[href*="wa.me"]')].filter((a) => a.offsetParent).map((a) => a.id)`;
+async function captura(nombre) {
+  if (!process.env.CAPTURAS) return;
+  const c = await cdp('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
+  writeFileSync(join(process.env.CAPTURAS, nombre + '.png'), Buffer.from(c.result.data, 'base64'));
+}
+const RESERVA = {
+  es: { ruta: '/tarjetas-de-regalo/', aviso: /Reserva previa obligatoria\s*Para disfrutar de los servicios incluidos en tu tarjeta de regalo, debes reservar tu cita con antelación\. Todas las citas están sujetas a disponibilidad\./,
+    fisica: /También disponible en formato físico\s*Si prefieres entregar tu regalo personalmente, puedes recoger tu tarjeta de regalo física en nuestras instalaciones, previa coordinación con el spa\./,
+    titulo: 'Reserva tu experiencia', texto: 'Para hacer uso de tu tarjeta de regalo, debes reservar tu cita con antelación.', boton: 'Consultar disponibilidad y reservar por WhatsApp',
+    mensaje: '¡Hola! Tengo una tarjeta de regalo de Hands and Paradise Spa y me gustaría consultar la disponibilidad para reservar mi cita.', conCodigo: ' Mi código de tarjeta es: ' },
+  en: { ruta: '/en/gift-cards/', aviso: /Advance booking required\s*To enjoy the services .* subject to availability\./, fisica: /Also available as a physical card\s*If you’d rather/,
+    titulo: 'Book your experience', texto: 'To use your gift card, you must book your appointment in advance.', boton: 'Check availability and book on WhatsApp',
+    mensaje: 'Hi! I have a Hands and Paradise Spa gift card and I’d like to check availability to book my appointment.', conCodigo: ' My gift card code is: ' },
+};
+const BLOQUE = `(() => { const s = document.getElementById('ep-reserva'), a = document.getElementById('ep-reservar'); return { visible: !!s.offsetParent, titulo: s.querySelector('h2').textContent,
+  texto: s.querySelector('p').textContent, boton: a.textContent.trim(), icono: !!a.querySelector('svg'), href: a.href, desborde: document.documentElement.scrollWidth - innerWidth }; })()`;
+
+for (const [idioma, R] of Object.entries(RESERVA)) {
+  test(`reserva (${idioma}): aviso junto al botón de compra con ambos métodos, y tarjeta física sin botones`, { skip: omitir }, async () => {
+    for (const ancho of [320, 390, 1280]) {
+      await abrir(R.ruta, ancho);
+      for (const metodo of ['sinpe', 'tarjeta']) {
+        const v = await js(`(() => { document.querySelector('input[name=metodo][value=${metodo}]').click();
+          const a = document.getElementById('aviso-reserva'), f = document.getElementById('tarjeta-fisica');
+          return { aviso: a.offsetParent && a.innerText, icono: !!a.querySelector('svg'), antes: a.nextElementSibling.id, dentro: !!a.closest('form'),
+            fisica: f.innerText, enlaces: f.querySelectorAll('a,button').length, fueraDelForm: !f.closest('form'),
+            orden: a.getBoundingClientRect().bottom <= document.getElementById('enviar').getBoundingClientRect().top,
+            desborde: document.documentElement.scrollWidth - innerWidth }; })()`);
+        assert.match(v.aviso || '', R.aviso, `${metodo} a ${ancho}px`);
+        assert.match(v.fisica, R.fisica);
+        assert.deepEqual([v.icono, v.antes, v.dentro, v.orden, v.enlaces, v.fueraDelForm], [true, 'enviar', true, true, 0, true]);
+        assert.ok(v.desborde <= 0);
+      }
+      await captura(`compra-${idioma}-${ancho}`);
+    }
+  });
+
+  test(`reserva (${idioma}): el apartado de WhatsApp aparece SOLO con el pago confirmado por el servidor`, { skip: omitir }, async () => {
+    // El servidor simulado responde cada estado posible (incluido «cancelado» en la URL y pedido inexistente).
+    const casos = [['pendiente_pago', ''], ['pendiente_pago', '&cancelado=1'], ['procesando', ''], ['fallido', ''], ['cancelado', ''], ['revision', ''], ['en_disputa', ''],
+      ['reembolsado', ''], ['reembolso_parcial', ''], ['desconocido', ''], ['404', ''], ['500', ''], ['pagado', ''], ['pagado', '&cancelado=1'], ['pagado', '&concodigo=1']];
+    for (const [estado, extra] of casos) {
+      const { result } = await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `{ const f = window.fetch; window.fetch = async (u, i) => {
+        if (!String(u).startsWith('/api/pagos/estado')) return f(u, i);
+        window.__antes ??= !!document.getElementById('ep-reserva').offsetParent; window.__visto = true;
+        const e = '${estado}';
+        return /^\\d+$/.test(e) ? new Response('{}', { status: +e }) : Response.json({ pedido: 'TABCDE', estado: e, total: 33900, correo: 'l***@example.com', destinatario: null, prueba: false, puedeReintentar: false, codigo: ${extra === '&concodigo=1' ? "'HP-7K2MX'" : 'null'} }); } }` });
+      await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 900, deviceScaleFactor: 2, mobile: true });
+      await cdp('Page.navigate', { url: `http://localhost:${PUERTO}${R.ruta}?pago=ref-${estado}${extra}` });
+      await hasta(`location.search.startsWith('?pago=ref-${estado}') && document.readyState === 'complete' && window.__visto`);
+      await espera(120);
+      const v = await js(BLOQUE);
+      assert.equal(await js('window.__antes'), false, 'oculto mientras se consulta');
+      assert.equal(v.visible, estado === 'pagado', `estado ${estado}${extra}`);
+      if (v.visible) assert.equal(new URL(v.href).searchParams.get('text'), R.mensaje + (extra === '&concodigo=1' ? R.conCodigo + 'HP-7K2MX.' : ''), 'mensaje con o sin código');
+      assert.deepEqual(await js(VISIBLES), estado === 'pagado' ? ['ep-reservar', 'ep-wa'] : ['ep-wa']);
+      await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: result.identifier });
+    }
+  });
+
+  test(`reserva (${idioma}): compra completa con ONVO; sin pagar no se ve, al confirmarse sí`, { skip: omitir }, async () => {
+    await abrir(R.ruta, 390);
+    const ref = await js(`(async () => { const c = await (await fetch('/api/certificados/catalogo?idioma=${idioma}')).json();
+      const r = await fetch('/api/pagos/tarjeta-regalo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idioma: '${idioma}', diseno: c.disenos[0].id,
+        servicios: [{ id: c.servicios[0].id, cantidad: 1 }], para: 'Ana', de: 'Luis', mensaje: '', comprador: { nombre: 'Luis', correo: 'luis@example.com', telefono: '88888888' }, destinatario: { correo: '' }, web: '', claveIdempotencia: crypto.randomUUID() }) });
+      return (await r.json()).ref; })()`);
+    assert.ok(ref);
+    const ir = async (ancho) => {
+      await cdp('Emulation.setDeviceMetricsOverride', { width: ancho, height: 900, deviceScaleFactor: 2, mobile: ancho < 800 });
+      await cdp('Page.navigate', { url: 'about:blank' });
+      await cdp('Page.navigate', { url: `http://localhost:${PUERTO}${R.ruta}?pago=${ref}` });
+      await hasta(`document.getElementById('ep-id')?.textContent.startsWith('T')`);
+    };
+    await ir(390);
+    assert.equal((await js(BLOQUE)).visible, false, 'pendiente');
+    sim.onvo.pagar([...sim.onvo.sesiones.keys()].at(-1));
+    await hasta(`document.getElementById('ep-reserva').offsetParent`, 20000);
+    for (const ancho of [320, 390, 1280]) {
+      await ir(ancho);
+      const v = await js(BLOQUE);
+      assert.deepEqual([v.visible, v.titulo, v.texto, v.boton, v.icono], [true, R.titulo, R.texto, R.boton, true]);
+      assert.equal(v.href.split('?')[0], 'https://wa.me/50660051314');
+      const { codigo } = await (await fetchReal(`http://localhost:${PUERTO}/api/pagos/estado?ref=${ref}`)).json();
+      assert.match(codigo, /^PRUEBA-[A-Z0-9]{5}$/);
+      assert.equal(new URL(v.href).searchParams.get('text'), R.mensaje + R.conCodigo + codigo + '.');
+      assert.ok(v.desborde <= 0);
+      await captura(`pagado-${idioma}-${ancho}`);
+    }
+  });
+}

@@ -6,6 +6,7 @@
 import { randomInt, randomBytes } from 'node:crypto';
 import { POR_ID, MAX_SERVICIOS, VIGENCIA_MESES, SINPE, SPA, colones, enIdioma } from './catalogo.mjs';
 import { disenoPorId, disenosDisponibles } from './disenos.mjs';
+import { RESERVA, enlaceWhatsApp, mensajeReserva } from '../../certificados/js/reserva.mjs';
 import { maquetarMensaje, maquetar, textoServicios } from '../../certificados/js/maquetar.mjs';
 import { generarPdf, medidor } from './pdf.mjs';
 import * as db from './almacen.mjs';
@@ -306,7 +307,6 @@ export async function cancelar(id) {
 }
 
 // ---------------- correos ----------------
-const waSpa = (texto) => `https://wa.me/${SPA.whatsapp}?text=${encodeURIComponent(texto)}`;
 const boton = (href, texto) => `<a href="${href}" style="display:inline-block;background:#25d366;color:#fff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:999px">${texto}</a>`;
 const primerNombre = (p) => esc(p.comprador.nombre.split(' ')[0]);
 
@@ -326,8 +326,9 @@ const TEXTOS = {
     btnComprobante: 'Enviar comprobante por WhatsApp',
     tuPedido: (p) => `Tu pedido ${p.id}`,
     comoUsar: (p) => `<b>Cómo usarla:</b> reserva tu cita por WhatsApp y menciona el código <b>${p.codigo}</b>. Válida hasta el <b>${fechaCorta(p.vence)[0]}</b>. Se usa una sola vez y no se cambia por dinero.`,
-    waReservar: (p) => `Hola, tengo una tarjeta de regalo (código ${p.codigo}) y quisiera reservar mi cita.`,
-    btnReservar: 'Reservar por WhatsApp',
+    reserva: ['Reserva tu experiencia',
+      'Para hacer efectiva tu tarjeta de regalo, debes reservar tu cita con antelación. Todas las citas están sujetas a disponibilidad.',
+      'Haz clic en el siguiente botón para consultar la disponibilidad del spa y reservar tu cita por WhatsApp.'],
     tienesRegalo: (p) => `¡${esc(p.para)}, tienes un regalo!`,
     teRegalo: (p) => `<b>${esc(p.de)}</b> te regaló una experiencia en Hands and Paradise Spa: <b>${esc(p.serviciosTexto)}</b>.`,
     adjunta: 'Tu tarjeta de regalo va adjunta en PDF.',
@@ -350,8 +351,9 @@ const TEXTOS = {
     btnComprobante: 'Send receipt on WhatsApp',
     tuPedido: (p) => `Your order ${p.id}`,
     comoUsar: (p) => `<b>How to use it:</b> book your appointment on WhatsApp and mention the code <b>${p.codigo}</b>. Valid until <b>${fechaCorta(p.vence, 'en')[0]}</b>. It can be used once and cannot be exchanged for cash.`,
-    waReservar: (p) => `Hi, I have a gift card (code ${p.codigo}) and I’d like to book an appointment.`,
-    btnReservar: 'Book on WhatsApp',
+    reserva: ['Book your experience',
+      'To redeem your gift card, you must book your appointment in advance. All appointments are subject to availability.',
+      'Click the button below to check the spa’s availability and book your appointment on WhatsApp.'],
     tienesRegalo: (p) => `${esc(p.para)}, you have a gift!`,
     teRegalo: (p) => `<b>${esc(p.de)}</b> gave you a spa experience at Hands and Paradise Spa: <b>${esc(p.serviciosTexto)}</b>.`,
     adjunta: 'Your gift card is attached as a PDF.',
@@ -380,7 +382,7 @@ function correoInstrucciones(p) {
 ${fila(T.filas[0], monto(p.total, p.idioma), true)}${fila(T.filas[1], SINPE.numero, true)}${fila(T.filas[2], esc(SINPE.titular))}${fila(T.filas[3], T.descripcion(p))}
 </table>
 <p>${T.despues(p)}</p>
-<p style="text-align:center;margin:20px 0">${boton(waSpa(T.waComprobante(p)), T.btnComprobante)}</p>
+<p style="text-align:center;margin:20px 0">${boton(enlaceWhatsApp(T.waComprobante(p)), T.btnComprobante)}</p>
 <p style="font-size:13px;color:#6b6258"><b>${T.tuPedido(p)}</b></p><ul style="font-size:13px;color:#6b6258;padding-left:18px;margin-top:0">${listaServicios(p)}</ul>`, p.idioma);
 }
 
@@ -401,8 +403,15 @@ export function correoAvisoSpaTarjeta(p) {
 <p>Comprador: ${esc(p.comprador.nombre)} · ${esc(p.comprador.correo)} · WhatsApp ${esc(p.comprador.telefono)}<br>Pago ONVO: ${esc(p.pago?.paymentIntentId || '')}</p>`);
 }
 
-const comoUsar = (p, T) => `<p>${T.comoUsar(p)}</p>
-<p style="text-align:center;margin:20px 0">${boton(waSpa(T.waReservar(p)), T.btnReservar)}</p>`;
+const comoUsar = (p, T) => {
+  const R = RESERVA[p.idioma || 'es'];
+  const [titulo, condicion, indicacion] = T.reserva;
+  return `<p>${T.comoUsar(p)}</p>
+<h3 style="margin:22px 0 6px;padding-top:18px;border-top:1px solid #eadfc6;font:600 18px Georgia,serif;color:#9c6d22">${titulo}</h3>
+<p style="margin:0 0 10px">${condicion}</p>
+<p style="margin:0">${indicacion}</p>
+<p style="text-align:center;margin:20px 0">${boton(enlaceWhatsApp(mensajeReserva(p.idioma || 'es', p.codigo)), R.boton)}</p>`;
+};
 
 function correoRegalo(p) {
   const T = TEXTOS[p.idioma || 'es'];

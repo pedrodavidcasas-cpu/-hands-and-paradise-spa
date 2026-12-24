@@ -9,6 +9,8 @@
  * - medir(texto, tam, fuente) → ancho en px.
  */
 
+import { RESERVA } from './reserva.mjs';
+
 export const FUENTES = {
   campo: { familia: 'HP Jost', peso: 500, estilo: 'normal', archivo: 'jost-latin-500-normal.woff' },
   codigo: { familia: 'HP Jost', peso: 600, estilo: 'normal', archivo: 'jost-latin-600-normal.woff' },
@@ -20,6 +22,8 @@ const TAM_MIN = 20;
 const TAM_MENSAJE = 31;
 const TAM_MENSAJE_MIN = 22;
 const TAM_CODIGO = 36;
+const TAM_CODIGO_MIN = 13; // el código y la fecha se reducen lo necesario: nunca se cortan
+const TAM_CONDICION = 22; // 11 pt en el PDF
 
 // Línea base para centrar el texto verticalmente en la caja.
 const base = (yc, tam) => Math.round(yc + tam * 0.36);
@@ -80,8 +84,9 @@ export function maquetar(diseno, datos, medir) {
   const m = c.mensaje;
   const msj = maquetarMensaje(m, datos.mensaje, medir);
   const paso = Math.round(m.paso * msj.tam / TAM_MENSAJE);
+  const baja = Math.max(0, 38 - paso); // con letra pequeña, la 2.ª línea no debe tocar la etiqueta «Mensaje:»
   msj.lineas.forEach((l, i) => {
-    out.push({ texto: l, x: i === 0 ? m.x1 : m.x, y: base(m.y + i * paso, msj.tam), tam: msj.tam, fuente: 'mensaje', color: col });
+    out.push({ texto: l, x: i === 0 ? m.x1 : m.x, y: base(m.y + (i ? baja + i * paso : 0), msj.tam), tam: msj.tam, fuente: 'mensaje', color: col });
   });
 
   for (const k of ['codigo', 'vence']) {
@@ -94,7 +99,7 @@ export function maquetar(diseno, datos, medir) {
       a = ajustar(texto, f.ancho, TAM_CODIGO, 26, 'codigo', medir);
       if (!a.cortado) break;
     }
-    if (a.cortado) a = ajustar(opciones[opciones.length - 1], f.ancho, TAM_CODIGO, TAM_MIN, 'codigo', medir);
+    if (a.cortado) a = ajustar(opciones[opciones.length - 1], f.ancho, TAM_CODIGO, TAM_CODIGO_MIN, 'codigo', medir);
     if (f.debajo) {
       // Diseños sin espacio dentro de la barra: la fecha va centrada debajo de su etiqueta.
       const tam = Math.min(a.tam, 30);
@@ -104,6 +109,9 @@ export function maquetar(diseno, datos, medir) {
     }
     out.push({ texto: a.texto, x: f.x, y: base(f.y, a.tam), tam: a.tam, fuente: 'codigo', color: '#ffffff' });
   }
+  // Condición fija (reserva previa) en el espacio libre bajo la barra; y es la línea base.
+  const cond = c.condicion;
+  if (cond) out.push({ texto: RESERVA[diseno.idioma].condicion, x: cond.x, y: cond.y, tam: TAM_CONDICION, fuente: 'campo', color: cond.color || col });
   return out;
 }
 

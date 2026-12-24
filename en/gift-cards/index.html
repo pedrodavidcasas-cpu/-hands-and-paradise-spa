@@ -116,6 +116,18 @@ input:focus,textarea:focus,button:focus-visible,.diseno:focus-visible{outline:2p
 @container (min-width:400px){.medios{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .metodo .medios-nota{margin-top:9px;font-size:12.5px}
 .prueba{display:inline-block;background:#3b2f12;color:#facc15;border-radius:999px;font:600 11px Jost;letter-spacing:.06em;padding:2px 9px;margin-left:6px;vertical-align:2px;text-transform:uppercase}
+/* Aviso de reserva previa, tarjeta física y reserva tras el pago confirmado */
+.aviso-reserva{display:flex;gap:12px;align-items:flex-start;margin-top:14px;padding:12px 14px;border:1px solid rgba(207,160,63,.28);border-radius:12px;background:rgba(207,160,63,.06);font-size:13.5px;line-height:1.5;color:var(--suave)}
+.aviso-reserva svg{flex:none;color:var(--oro2);margin-top:1px}
+.aviso-reserva b{display:block;font:600 16px "Playfair Display",serif;color:var(--oro3);margin-bottom:2px}
+.fisica{max-width:720px;margin:14px auto 0;padding:22px 20px 0;border-top:1px solid rgba(207,160,63,.2);text-align:center}
+.fisica h2{font:600 20px "Playfair Display",serif;color:var(--oro3);margin:0 0 6px}
+.fisica p{margin:0;color:var(--suave);font-size:15px}
+#ep-reserva{margin:22px 0 14px;padding:20px 20px 22px;border:1px solid rgba(207,160,63,.3);border-radius:18px;background:var(--ink2)}
+#ep-reserva h2{font:600 22px "Playfair Display",serif;color:var(--oro3);margin:0 0 6px}
+#ep-reserva p{margin:0 0 6px}
+#ep-reservar svg{flex:none}
+.btn-wa.btn-sec{background:transparent;border:1px solid rgba(207,160,63,.4);color:var(--oro2)}
 #estado-pago{max-width:620px;margin:0 auto;text-align:center}
 #estado-pago .caja{background:var(--ink2);border:1px solid rgba(207,160,63,.3);border-radius:18px;padding:18px 22px;margin:18px 0;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;text-align:left}
 #estado-pago .caja b{color:var(--oro3)}
@@ -200,12 +212,18 @@ input:focus,textarea:focus,button:focus-visible,.diseno:focus-visible{outline:2p
               </span>
               <small class="medios-nota" id="medios-nota">Availability of each method depends on your device and your card. You’ll see the options available to you on the payment page.</small></span></label>
           </fieldset>
+          <div class="aviso-reserva" id="aviso-reserva"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M9 15l2.2 2.2L15.2 13"/></svg><span><b>Advance booking required</b>To enjoy the services included in your gift card, you must book your appointment in advance. All appointments are subject to availability.</span></div>
           <button type="submit" class="btn btn-oro" id="enviar" style="margin-top:14px">Continue to payment</button>
           <p class="error" id="error" role="alert"></p>
           <p class="legal"><span id="legal-pago">Payment by SINPE Móvil (Costa Rica).</span> The gift card is valid for <span id="vigencia">6</span> months from payment confirmation, can be used once and cannot be exchanged for cash.</p>
         </div>
       </div>
     </form>
+
+    <section class="fisica" id="tarjeta-fisica">
+      <h2>Also available as a physical card</h2>
+      <p>If you’d rather give your gift in person, you can pick up a physical gift card at our spa by prior arrangement with us.</p>
+    </section>
   </div>
 
   <div id="pago" class="oculto" tabindex="-1">
@@ -232,6 +250,11 @@ input:focus,textarea:focus,button:focus-visible,.diseno:focus-visible{outline:2p
     <h1 class="titulo"><span class="oro" id="ep-titulo">Checking your payment…</span></h1>
     <p id="ep-texto">One moment, we’re confirming your payment with ONVO Pay.</p>
     <div class="caja"><span>Order <b id="ep-id">—</b></span><span>Total <b id="ep-total">—</b></span></div>
+    <section class="oculto" id="ep-reserva">
+      <h2>Book your experience</h2>
+      <p>To use your gift card, you must book your appointment in advance.</p>
+      <a class="btn btn-wa" id="ep-reservar" target="_blank" rel="noopener"><svg viewBox="0 0 32 32" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M16 3C8.8 3 3 8.8 3 15.9c0 2.5.7 4.9 2 7L3 29l6.3-2a13 13 0 0 0 6.7 1.8c7.2 0 13-5.8 13-12.9S23.2 3 16 3zm7.6 18.3c-.3.9-1.9 1.7-2.6 1.8-.7.1-1.5.2-4.9-1.1-4.1-1.7-6.7-5.8-6.9-6.1-.2-.3-1.6-2.2-1.6-4.1 0-2 1-2.9 1.4-3.3.3-.4.8-.5 1-.5h.7c.2 0 .5 0 .8.6l1.1 2.7c.1.2.2.5 0 .8l-.4.6-.6.6c-.2.2-.4.4-.2.8.2.4 1 1.7 2.2 2.7 1.5 1.3 2.7 1.7 3.1 1.9.4.2.6.2.8-.1l1.2-1.4c.3-.4.5-.3.9-.2l2.6 1.2c.4.2.6.3.7.4.1.2.1.9-.2 1.8z"/></svg>Check availability and book on WhatsApp</a>
+    </section>
     <button type="button" class="btn btn-oro oculto" id="ep-reintentar">Try the payment again</button>
     <a class="btn btn-wa" id="ep-wa" href="https://wa.me/50660051314" target="_blank" rel="noopener">Questions? Message us on WhatsApp</a>
     <p class="legal"><a href="/en/gift-cards/">Make another gift card</a> · <a href="/en/">Back to the website</a></p>

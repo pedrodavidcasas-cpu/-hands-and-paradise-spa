@@ -692,6 +692,25 @@ export function suite({ almacen }) {
     assert.equal((await llamar(rutaEstado, { metodo: 'GET', url: 'http://localhost/api/pagos/estado?ref=' + 'a'.repeat(24) })).status, 404);
   });
 
+  test('el estado público da el código solo con el pago confirmado y la tarjeta utilizable', async () => {
+    const { ref, id, s, pi } = await pedidoPagado();
+    const estado = () => pagos.estadoPublico(ref);
+    assert.equal((await pagos.estadoPublico((await iniciar()).d.ref)).codigo, null, 'sin pagar');
+    await webhook(sesionExitosa(s, pi));
+    const p = await db.obtener(id);
+    assert.equal((await estado()).codigo, p.codigo);
+    const con = async (cambios) => { await db.modificar(id, (x) => ({ ...x, ...cambios })); const e = await estado(); await db.modificar(id, () => p); return e.codigo; };
+    assert.equal(await con({ estado: 'canjeado' }), null, 'ya usada');
+    assert.equal(await con({ estado: 'cancelado' }), null, 'cancelada');
+    const malo = await pedidoPagado({ amount: 100 }); // monto incorrecto → en revisión
+    await webhook(sesionExitosa(malo.s, malo.pi));
+    const rev = await pagos.estadoPublico(malo.ref);
+    assert.deepEqual([rev.estado, rev.codigo], ['revision', null]);
+    await webhook(evento('refund.succeeded', { id: 're_codigo', paymentIntentId: pi.id, amount: pi.amount, currency: 'CRC', status: 'succeeded' }));
+    const e = await estado();
+    assert.deepEqual([e.estado, e.codigo], ['reembolsado', null]);
+  });
+
   test('panel: «Verificar pago con ONVO» requiere clave y emite si está pagado', async () => {
     const { id } = await pedidoPagado();
     assert.equal((await llamar(rutaAdmin, { cuerpo: { accion: 'conciliar', id }, cabeceras: { 'x-clave': 'mala' } })).status, 401);
@@ -906,6 +925,52 @@ export function suite({ almacen }) {
     assert.equal(c.estado, 'canjeado');
     await assert.rejects(pedidos.canjear(p.codigo), /ya se usó/);
   });
+
+  // Correos de entrega (ONVO y SINPE, ES y EN): un solo botón, con el texto y el mensaje de reserva.
+  for (const idioma of ['es', 'en']) {
+    const T = {
+      es: { titulo: 'Reserva tu experiencia', textos: ['Para hacer efectiva tu tarjeta de regalo, debes reservar tu cita con antelación. Todas las citas están sujetas a disponibilidad.', 'Haz clic en el siguiente botón para consultar la disponibilidad del spa y reservar tu cita por WhatsApp.'],
+        boton: 'Consultar disponibilidad y reservar por WhatsApp', mensaje: '¡Hola! Tengo una tarjeta de regalo de Hands and Paradise Spa y me gustaría consultar la disponibilidad para reservar mi cita.', conCodigo: ' Mi código de tarjeta es: ' },
+      en: { titulo: 'Book your experience', textos: ['To redeem your gift card, you must book your appointment in advance. All appointments are subject to availability.', 'Click the button below to check the spa’s availability and book your appointment on WhatsApp.'],
+        boton: 'Check availability and book on WhatsApp', mensaje: 'Hi! I have a Hands and Paradise Spa gift card and I’d like to check availability to book my appointment.', conCodigo: ' My gift card code is: ' },
+    }[idioma];
+    const datos = () => ({ ...entrada(), idioma, diseno: idioma === 'en' ? 'ocasion-especial-en' : 'ocasion-especial' });
+    const revisarEntrega = (correos, codigo) => {
+      assert.equal(correos.length, 2, 'comprador y destinatario');
+      for (const c of correos) {
+        const enlaces = [...c.html.matchAll(/<a href="(https:\/\/wa\.me\/[^"]+)"[^>]*>([^<]+)<\/a>/g)];
+        assert.equal(enlaces.length, 1, 'un solo botón de WhatsApp');
+        const url = new URL(enlaces[0][1]);
+        assert.equal(url.pathname, '/50660051314');
+        assert.equal(url.searchParams.get('text'), T.mensaje + T.conCodigo + codigo + '.');
+        assert.equal(enlaces[0][2], T.boton);
+        for (const t of [T.titulo, ...T.textos, codigo]) assert.equal(c.html.includes(t), true, t);
+      }
+    };
+    const entregas = (id) => sim.correo.enviados.filter((c) => (c.clave || '').startsWith(`tarjeta-${id}-`));
+
+    test(`correos de entrega (${idioma}): pago con ONVO`, async () => {
+      const { d } = await iniciar(datos());
+      const { id, pago } = await pedidoDeRef(d.ref);
+      assert.equal(entregas(id).length, 0, 'nada antes del pago');
+      const s = pago.intentos.at(-1).sesionId;
+      await webhook(sesionExitosa(s, sim.onvo.pagar(s)));
+      revisarEntrega(entregas(id), (await db.obtener(id)).codigo);
+    });
+
+    test(`correos de entrega (${idioma}): SINPE, solo tras la confirmación manual; las instrucciones no cambian`, async () => {
+      const e = datos();
+      delete e.claveIdempotencia;
+      const { id } = await pedidos.crearPedido(e);
+      assert.equal(entregas(id).length, 0, 'nada antes de confirmar');
+      const inst = sim.correo.enviados.filter((c) => c.para === 'luis@example.com' && c.asunto.includes(id));
+      assert.equal(inst.length, 1);
+      assert.ok(!inst[0].html.includes(T.titulo) && !inst[0].html.includes(T.boton));
+      const p = await pedidos.confirmarPago(id);
+      revisarEntrega(entregas(id), p.codigo);
+      assert.deepEqual(entregas(id).map((c) => c.para).sort(), ['ana@example.com', 'luis@example.com']);
+    });
+  }
 
   test('SINPE: confirmaciones simultáneas generan un solo código', async () => {
     const e = entrada();

@@ -1,5 +1,6 @@
 // Página de compra de tarjetas de regalo (español e inglés, según <html lang>).
 import { maquetar, maquetarMensaje, textoServicios, FUENTES } from '/certificados/js/maquetar.mjs';
+import { mensajeReserva, enlaceWhatsApp } from '/certificados/js/reserva.mjs';
 
 const IDIOMA = document.documentElement.lang === 'en' ? 'en' : 'es';
 const T = {
@@ -98,6 +99,11 @@ function pintarEstado(clave, d) {
   const [titulo, texto] = T.estados[clave] || T.estados.otro;
   $('ep-titulo').textContent = titulo;
   $('ep-texto').textContent = (typeof texto === 'function' ? texto(d) : texto) + (d && d.prueba ? T.prueba : '');
+  // «Reserva tu experiencia»: solo con el pago confirmado por el servidor; en cualquier otro estado, oculto.
+  const pagado = clave === 'pagado' && !!d && d.estado === 'pagado';
+  if (pagado) $('ep-reservar').href = enlaceWhatsApp(mensajeReserva(IDIOMA, d.codigo));
+  $('ep-reserva').classList.toggle('oculto', !pagado);
+  $('ep-wa').classList.toggle('btn-sec', pagado); // el botón de dudas pasa a segundo plano
   $('ep-girando').classList.toggle('oculto', !['revisando', 'pendiente_pago', 'procesando'].includes(clave));
 }
 
@@ -114,7 +120,7 @@ async function seguirPago(ref, cancelado) {
     if (d) {
       $('ep-id').textContent = d.pedido;
       $('ep-total').textContent = colones(d.total);
-      $('ep-wa').href = 'https://wa.me/50660051314?text=' + encodeURIComponent(T.waPago(d.pedido));
+      $('ep-wa').href = enlaceWhatsApp(T.waPago(d.pedido));
       const espera = ['pendiente_pago', 'procesando'].includes(d.estado);
       const lento = espera && Date.now() - inicio > 45000;
       const clave = d.estado === 'pendiente_pago' && cancelado ? 'cancelado_cliente' : lento && d.estado === 'pendiente_pago' ? 'lento' : d.estado;
@@ -366,7 +372,7 @@ function mostrarPago(d) {
   $('p-correo').textContent = d.correo;
   const dest = $('d-correo').value.trim();
   $('p-dest').textContent = dest ? T.dest(dest) : '';
-  $('p-wa').href = 'https://wa.me/50660051314?text=' + encodeURIComponent(T.wa(d.id, colones(d.total)));
+  $('p-wa').href = enlaceWhatsApp(T.wa(d.id, colones(d.total)));
   window.scrollTo({ top: 0 });
   $('pago').focus();
 }

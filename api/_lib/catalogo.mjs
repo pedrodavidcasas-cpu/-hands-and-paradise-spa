@@ -1,3 +1,5 @@
+import { WHATSAPP } from '../../certificados/js/reserva.mjs';
+
 // Servicios que se pueden regalar, con los mismos nombres y precios de la web
 // (index.html, sección #servicios y #paquetes). Si cambia un precio en la web,
 // cámbialo también aquí: el servidor cobra SIEMPRE con esta lista, nunca con
@@ -54,7 +56,7 @@ export const VIGENCIA_MESES = 6;
 export const SINPE = { numero: '6463-1733', titular: 'Yanay Enriquez Aguilar' };
 export const SPA = {
   nombre: 'Hands and Paradise Spa',
-  whatsapp: '50660051314',
+  whatsapp: WHATSAPP,
   correo: 'handsandparadise94@gmail.com',
   web: 'https://handsandparadisespa.com',
   direccion: 'La Sabana Oeste, Rohrmoser, San José (1 cuadra de Teletica)',
