@@ -133,10 +133,10 @@ const RESERVA = {
   es: { ruta: '/tarjetas-de-regalo/', aviso: /Reserva previa obligatoria\s*Para disfrutar de los servicios incluidos en tu tarjeta de regalo, debes reservar tu cita con antelación\. Todas las citas están sujetas a disponibilidad\./,
     fisica: /También disponible en formato físico\s*Si prefieres entregar tu regalo personalmente, puedes recoger tu tarjeta de regalo física en nuestras instalaciones, previa coordinación con el spa\./,
     titulo: 'Reserva tu experiencia', texto: 'Para hacer uso de tu tarjeta de regalo, debes reservar tu cita con antelación.', boton: 'Consultar disponibilidad y reservar por WhatsApp',
-    mensaje: '¡Hola! Tengo una tarjeta de regalo de Hands and Paradise Spa y me gustaría consultar la disponibilidad para reservar mi cita.', conCodigo: ' Mi código de tarjeta es: ' },
+    mensaje: '¡Hola! Tengo una tarjeta de regalo de Hands and Paradise Spa y me gustaría consultar la disponibilidad para reservar mi cita.' },
   en: { ruta: '/en/gift-cards/', aviso: /Advance booking required\s*To enjoy the services .* subject to availability\./, fisica: /Also available as a physical card\s*If you’d rather/,
     titulo: 'Book your experience', texto: 'To use your gift card, you must book your appointment in advance.', boton: 'Check availability and book on WhatsApp',
-    mensaje: 'Hi! I have a Hands and Paradise Spa gift card and I’d like to check availability to book my appointment.', conCodigo: ' My gift card code is: ' },
+    mensaje: 'Hi! I have a Hands and Paradise Spa gift card and I’d like to check availability to book my appointment.' },
 };
 const BLOQUE = `(() => { const s = document.getElementById('ep-reserva'), a = document.getElementById('ep-reservar'); return { visible: !!s.offsetParent, titulo: s.querySelector('h2').textContent,
   texto: s.querySelector('p').textContent, boton: a.textContent.trim(), icono: !!a.querySelector('svg'), href: a.href, desborde: document.documentElement.scrollWidth - innerWidth }; })()`;
@@ -178,7 +178,7 @@ for (const [idioma, R] of Object.entries(RESERVA)) {
       const v = await js(BLOQUE);
       assert.equal(await js('window.__antes'), false, 'oculto mientras se consulta');
       assert.equal(v.visible, estado === 'pagado', `estado ${estado}${extra}`);
-      if (v.visible) assert.equal(new URL(v.href).searchParams.get('text'), R.mensaje + (extra === '&concodigo=1' ? R.conCodigo + 'HP-7K2MX.' : ''), 'mensaje con o sin código');
+      if (v.visible) assert.equal(new URL(v.href).searchParams.get('text'), R.mensaje, 'mensaje sin código, aunque el servidor lo enviara');
       assert.deepEqual(await js(VISIBLES), estado === 'pagado' ? ['ep-reservar', 'ep-wa'] : ['ep-wa']);
       await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: result.identifier });
     }
@@ -206,9 +206,8 @@ for (const [idioma, R] of Object.entries(RESERVA)) {
       const v = await js(BLOQUE);
       assert.deepEqual([v.visible, v.titulo, v.texto, v.boton, v.icono], [true, R.titulo, R.texto, R.boton, true]);
       assert.equal(v.href.split('?')[0], 'https://wa.me/50660051314');
-      const { codigo } = await (await fetchReal(`http://localhost:${PUERTO}/api/pagos/estado?ref=${ref}`)).json();
-      assert.match(codigo, /^PRUEBA-[A-Z0-9]{5}$/);
-      assert.equal(new URL(v.href).searchParams.get('text'), R.mensaje + R.conCodigo + codigo + '.');
+      assert.equal(new URL(v.href).searchParams.get('text'), R.mensaje, 'sin código');
+      assert.doesNotMatch(await js('document.documentElement.outerHTML'), /PRUEBA-[A-Z0-9]{5}/, 'el código no está en la página');
       assert.ok(v.desborde <= 0);
       await captura(`pagado-${idioma}-${ancho}`);
     }

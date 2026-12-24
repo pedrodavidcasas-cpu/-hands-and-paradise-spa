@@ -484,8 +484,6 @@ export async function estadoPublico(ref) {
     prueba: p.modo === 'test',
     correo: enmascarar(p.comprador.correo),
     destinatario: p.destinatario.correo ? enmascarar(p.destinatario.correo) : null,
-    // Para el mensaje de reserva: solo con el pago confirmado y la tarjeta emitida y utilizable.
-    codigo: estado === 'pagado' && p.estado === 'pagado' && !certificadoRetenido(p) ? p.codigo || null : null,
     puedeReintentar: p.estado === 'pendiente' && ['pendiente_pago', 'fallido', 'cancelado'].includes(estado),
   };
 }

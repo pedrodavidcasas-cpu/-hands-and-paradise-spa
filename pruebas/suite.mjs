@@ -692,23 +692,31 @@ export function suite({ almacen }) {
     assert.equal((await llamar(rutaEstado, { metodo: 'GET', url: 'http://localhost/api/pagos/estado?ref=' + 'a'.repeat(24) })).status, 404);
   });
 
-  test('el estado público da el código solo con el pago confirmado y la tarjeta utilizable', async () => {
-    const { ref, id, s, pi } = await pedidoPagado();
-    const estado = () => pagos.estadoPublico(ref);
-    assert.equal((await pagos.estadoPublico((await iniciar()).d.ref)).codigo, null, 'sin pagar');
-    await webhook(sesionExitosa(s, pi));
-    const p = await db.obtener(id);
-    assert.equal((await estado()).codigo, p.codigo);
-    const con = async (cambios) => { await db.modificar(id, (x) => ({ ...x, ...cambios })); const e = await estado(); await db.modificar(id, () => p); return e.codigo; };
-    assert.equal(await con({ estado: 'canjeado' }), null, 'ya usada');
-    assert.equal(await con({ estado: 'cancelado' }), null, 'cancelada');
+  test('el estado público NUNCA expone el código del certificado, en ningún estado', async () => {
+    const CAMPOS = ['correo', 'destinatario', 'estado', 'idioma', 'pedido', 'prueba', 'puedeReintentar', 'total'];
+    const revisar = async (ref, id, esperado) => {
+      const r = await llamar(rutaEstado, { metodo: 'GET', url: 'http://localhost:3000/api/pagos/estado?ref=' + ref });
+      assert.equal(r.status, 200);
+      assert.equal(r.d.estado, esperado);
+      assert.deepEqual(Object.keys(r.d).sort(), CAMPOS, 'solo los datos mínimos');
+      const { codigo } = await db.obtener(id);
+      const texto = JSON.stringify(r.d);
+      assert.doesNotMatch(texto, /(HP|PRUEBA)-[A-Z0-9]{5}/);
+      if (codigo) assert.ok(!texto.includes(codigo) && !texto.includes(codigo.split('-')[1]));
+      return codigo;
+    };
+    const nuevo = await iniciar();
+    await revisar(nuevo.d.ref, (await pedidoDeRef(nuevo.d.ref)).id, 'pendiente_pago');
     const malo = await pedidoPagado({ amount: 100 }); // monto incorrecto → en revisión
     await webhook(sesionExitosa(malo.s, malo.pi));
-    const rev = await pagos.estadoPublico(malo.ref);
-    assert.deepEqual([rev.estado, rev.codigo], ['revision', null]);
-    await webhook(evento('refund.succeeded', { id: 're_codigo', paymentIntentId: pi.id, amount: pi.amount, currency: 'CRC', status: 'succeeded' }));
-    const e = await estado();
-    assert.deepEqual([e.estado, e.codigo], ['reembolsado', null]);
+    await revisar(malo.ref, malo.id, 'revision');
+    const { ref, id, s, pi } = await pedidoPagado();
+    await webhook(sesionExitosa(s, pi));
+    assert.ok(await revisar(ref, id, 'pagado'), 'la tarjeta sí tiene código');
+    await db.modificar(id, (x) => ({ ...x, estado: 'canjeado', canjeadoEn: new Date().toISOString() }));
+    await revisar(ref, id, 'pagado');
+    await webhook(evento('refund.succeeded', { id: 'ref_codigo', paymentIntentId: pi.id, amount: pi.amount, currency: 'CRC', status: 'succeeded' }));
+    await revisar(ref, id, 'reembolsado');
   });
 
   test('panel: «Verificar pago con ONVO» requiere clave y emite si está pagado', async () => {

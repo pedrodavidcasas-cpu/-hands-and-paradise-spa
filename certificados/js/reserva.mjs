@@ -6,7 +6,8 @@ export const WHATSAPP = '50660051314';
 
 export const enlaceWhatsApp = (texto) => `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(texto)}`;
 
-// Mensaje para reservar; con el código de la tarjeta cuando ya existe.
+// Mensaje para reservar con el código de la tarjeta: solo para los correos de entrega. La página de
+// pago usa RESERVA[idioma].mensaje, porque la consulta pública del pago nunca devuelve el código.
 export const mensajeReserva = (idioma, codigo) => RESERVA[idioma].mensaje + (codigo ? RESERVA[idioma].conCodigo(codigo) : '');
 
 export const RESERVA = {

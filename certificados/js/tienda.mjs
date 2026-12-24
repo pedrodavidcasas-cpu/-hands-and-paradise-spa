@@ -1,6 +1,6 @@
 // Página de compra de tarjetas de regalo (español e inglés, según <html lang>).
 import { maquetar, maquetarMensaje, textoServicios, FUENTES } from '/certificados/js/maquetar.mjs';
-import { mensajeReserva, enlaceWhatsApp } from '/certificados/js/reserva.mjs';
+import { RESERVA, enlaceWhatsApp } from '/certificados/js/reserva.mjs';
 
 const IDIOMA = document.documentElement.lang === 'en' ? 'en' : 'es';
 const T = {
@@ -92,6 +92,7 @@ const REF = PARAMS.get('pago');
 if (REF) {
   $('armar').classList.add('oculto');
   $('estado-pago').classList.remove('oculto');
+  $('ep-reservar').href = enlaceWhatsApp(RESERVA[IDIOMA].mensaje); // sin código: el código solo viaja por correo
   seguirPago(REF, PARAMS.get('cancelado') === '1');
 }
 
@@ -101,7 +102,6 @@ function pintarEstado(clave, d) {
   $('ep-texto').textContent = (typeof texto === 'function' ? texto(d) : texto) + (d && d.prueba ? T.prueba : '');
   // «Reserva tu experiencia»: solo con el pago confirmado por el servidor; en cualquier otro estado, oculto.
   const pagado = clave === 'pagado' && !!d && d.estado === 'pagado';
-  if (pagado) $('ep-reservar').href = enlaceWhatsApp(mensajeReserva(IDIOMA, d.codigo));
   $('ep-reserva').classList.toggle('oculto', !pagado);
   $('ep-wa').classList.toggle('btn-sec', pagado); // el botón de dudas pasa a segundo plano
   $('ep-girando').classList.toggle('oculto', !['revisando', 'pendiente_pago', 'procesando'].includes(clave));
