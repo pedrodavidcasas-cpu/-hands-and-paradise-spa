@@ -95,6 +95,8 @@ select{background:var(--ink);border:1px solid rgba(207,160,63,.35);border-radius
 .linea dt{color:var(--suave)}.linea dd{margin:0}
 @media (max-width:640px){.linea{grid-template-columns:1fr;gap:0}.linea dd{margin-bottom:8px}}
 .nota{background:#1f1d1b;color:#d6cfc2;border-radius:9px;padding:8px 12px;font-size:13.5px;margin:0 0 10px}
+
+.nota button{margin-top:6px}
 .mas{margin:0 0 10px;font-size:14px}
 .mas>summary{cursor:pointer;color:var(--suave);padding:6px 0;text-decoration:underline;text-underline-offset:3px}
 .mas .det{margin:0;overflow-wrap:anywhere}
@@ -234,7 +236,7 @@ const abiertos = new Set();  // pedidos con «Más detalles» desplegado
 const arch = { pedidos: [], siguiente: 0, cargado: false, turno: 0, cifras: null };
 let T = null; // textos en español (textos.mjs)
 const textos = import('/tarjetas-de-regalo/panel/textos.mjs');
-const TEXTO_OCUPADO = { archivar: 'Archivando…', restaurar: 'Restaurando…', conciliar: 'Verificando con ONVO…', confirmar: 'Confirmando…', cancelar: 'Cancelando…', reenviar: 'Reenviando…', autorizar_canje: 'Autorizando…', pdf: 'Abriendo…' };
+const TEXTO_OCUPADO = { reenviar_aviso: 'Reenviando…', archivar: 'Archivando…', restaurar: 'Restaurando…', conciliar: 'Verificando con ONVO…', confirmar: 'Confirmando…', cancelar: 'Cancelando…', reenviar: 'Reenviando…', autorizar_canje: 'Autorizando…', pdf: 'Abriendo…' };
 
 const ESPERA_MAX = 45000; // si el servidor no contesta en 45 s, se avisa en vez de quedarse esperando
 async function api(metodo, cuerpo) {
@@ -441,6 +443,7 @@ function ficha(p) {
       </div>
       ${estados(p)}
       ${p.alertas && p.alertas.length ? `<ul class="alertas">${p.alertas.map((a) => `<li>${esc(T.claro(a).replace(/ \(pi_\w+\)/g, ''))}</li>`).join('')}</ul>` : ''}
+      ${avisoSinpe(p)}
       ${p.notaArchivo ? `<div class="nota">${esc(p.notaArchivo)}</div>` : ''}
       <div class="det">
         ${p.servicios.map((s) => esc(s.nombreEs || s.nombre)).join(' · ')}<br>
@@ -459,6 +462,15 @@ function ficha(p) {
       ${acciones(p)}
     </article>`;
 }
+// El aviso interno por correo no salió, o no se sabe. Es una nota, no una alerta de pago: el pedido está bien.
+function avisoSinpe(p) {
+  const a = p.aviso;
+  if (!a || !a.alerta) return '';
+  const texto = a.estado === 'fallido' ? 'No se pudo enviar al spa el correo de aviso de este pedido.'
+    : `No sabemos si salió el correo de aviso de este pedido.${a.vencido ? ' Pasó más de un día y ya no se reenvía, para no repetirlo.' : ''}`;
+  return `<div class="nota" data-aviso="${a.estado}">✉️ ${texto} El pedido está guardado y sigue pendiente.${a.reenviable ? `<br>${boton(p, 'reenviar_aviso', 'b-gris', 'Reenviar aviso al spa', true)}` : ''}</div>`;
+}
+const NOMBRE_AVISO = { pendiente: 'enviándose', aceptado: 'aceptado por Resend (no confirma que llegara a la bandeja de entrada)', fallido: 'no enviado', incierto: 'resultado incierto', omitido_prueba: 'no se envía en este entorno de pruebas' };
 // Todo lo que se guarda del pedido, en orden de fecha. Se despliega a petición para no alargar la lista.
 function detalles(p) {
   const pago = p.pago || {}, INTENTO = { open: 'abierto', complete: 'completado', expired: 'vencido', error: 'no se pudo crear', desconocido: 'sin respuesta de ONVO' };
@@ -476,6 +488,7 @@ function detalles(p) {
   const conCantidad = p.servicios.map((s) => `${s.cantidad > 1 ? s.cantidad + ' × ' : ''}${esc(s.nombreEs || s.nombre)}${s.precio ? ` (${colones(s.precio * (s.cantidad || 1))})` : ''}`).join('<br>');
   return `${conCantidad}<br>${p.mensaje ? `Mensaje: «${esc(p.mensaje)}»<br>` : ''}
     ${p.metodo === 'tarjeta' && p.pago ? `Referencia de ONVO: ${pago.paymentIntentId ? `<b>${esc(pago.paymentIntentId)}</b>` : 'sin pago registrado'} · ${(pago.intentos || []).length} intento${(pago.intentos || []).length === 1 ? '' : 's'} de pago${pago.ultimoError ? `<br>Motivo del rechazo: ${esc(T.claro(pago.ultimoError))}` : ''}<br>` : ''}
+    ${p.aviso ? `Correo de aviso al spa: ${NOMBRE_AVISO[p.aviso.estado]}${p.aviso.estado === 'omitido_prueba' ? '' : ' · ' + fecha(p.aviso.en)}${p.aviso.error ? ' · ' + esc(p.aviso.error) : ''}<br>` : ''}
     <b>Historial</b>${h.map(([en, t]) => `<br>${en ? fecha(en) : 'Sin fecha'} · ${esc(T.claro(t))}`).join('')}`;
 }
 // «toggle» no burbujea: se escucha en la fase de captura.
@@ -581,6 +594,10 @@ function mensajeAccion(a, d) {
   if (a === 'confirmar') return c.estado === 'enviado' ? { tipo: 'ok', texto: `Listo: tarjeta ${p.codigo} creada y enviada.` } : { tipo: 'info', texto: `Tarjeta ${p.codigo} creada, pero el correo no salió (${NOMBRE_CORREO[c.estado] || c.estado}). Usa «Reenviar correo».` };
   if (a === 'autorizar_canje') return { tipo: 'ok', texto: `Revisión guardada: la tarjeta ${p.codigo} se puede usar. Si entra otro reembolso o disputa, se suspenderá de nuevo.` };
   if (a === 'cancelar') return p.archivado ? { tipo: 'ok', texto: `Pedido ${p.id} cancelado y archivado. Puedes verlo en «Archivados».` } : { tipo: 'info', texto: `Pedido ${p.id} cancelado. Sigue en la lista porque ${p.noArchivable}.` };
+  if (a === 'reenviar_aviso') return {
+    aceptado: { tipo: 'ok', texto: 'Resend aceptó el correo de aviso. Eso no confirma que haya llegado a la bandeja de entrada. El pedido sigue pendiente.' },
+    fallido: { tipo: 'mal', texto: `El aviso no se pudo enviar (${(p.aviso || {}).error}). El pedido sigue pendiente.` },
+  }[(p.aviso || {}).estado] || { tipo: 'info', texto: `No sabemos si el aviso salió (${(p.aviso || {}).error || 'sin respuesta'}). Revisa el correo del spa antes de volver a intentarlo. El pedido sigue pendiente.` };
   if (a === 'archivar') return { tipo: 'ok', texto: `Pedido ${p.id} archivado. Puedes verlo en «Archivados».` };
   if (a === 'restaurar') return { tipo: 'ok', texto: `Pedido ${p.id} restaurado a la lista. Su estado no cambió.` };
   if (a === 'reenviar') {
@@ -623,6 +640,7 @@ for (const donde of ['lista', 'lista-archivados']) $(donde).addEventListener('cl
   const preguntas = {
     confirmar: `¿Ya llegó el SINPE de ${colones(p.total)} con la descripción "Pedido ${id}"?\n\nAl confirmar se crea el código y se envía la tarjeta por correo.`,
     cancelar: `¿Cancelar el pedido ${id}? (solo si no se pagó)\n\nPasará a «Archivados». No se borra ni se devuelve dinero.`,
+    reenviar_aviso: `¿Reenviar al spa el correo de aviso del pedido ${id}?\n\nSolo se envía ese aviso interno: no confirma el pago ni escribe al cliente.`,
     archivar: `¿Archivar el pedido ${id}?\n\nSaldrá de la lista y quedará en «Archivados». No cambia el pago ni borra nada.`,
     restaurar: `¿Devolver el pedido ${id} a la lista?\n\nSolo cambia dónde se muestra: su estado y su pago siguen igual.`,
     reenviar: `¿Reenviar la tarjeta ${p.codigo} por correo? (mismo código, no se crea otra tarjeta)`,
