@@ -16,11 +16,13 @@ export const RESERVA = {
     conCodigo: (codigo) => ` Mi código de tarjeta es: ${codigo}.`,
     boton: 'Consultar disponibilidad y reservar por WhatsApp',
     condicion: 'Reserva previa obligatoria. Sujeto a disponibilidad.',
+    condicionVarios: 'Reserva previa obligatoria. Sujeto a disponibilidad. Se usa en una sola visita.',
   },
   en: {
     mensaje: 'Hi! I have a Hands and Paradise Spa gift card and I’d like to check availability to book my appointment.',
     conCodigo: (codigo) => ` My gift card code is: ${codigo}.`,
     boton: 'Check availability and book on WhatsApp',
     condicion: 'Advance booking required. Subject to availability.',
+    condicionVarios: 'Advance booking required. Subject to availability. All services in one visit.',
   },
 };

@@ -4,7 +4,7 @@
 // La tarjeta NO existe ni se envía hasta que el spa confirma el pago.
 // Los correos al cliente van en su idioma; el aviso al spa, siempre en español.
 import { randomInt, randomBytes } from 'node:crypto';
-import { POR_ID, MAX_SERVICIOS, VIGENCIA_MESES, SINPE, SPA, colones, enIdioma } from './catalogo.mjs';
+import { POR_ID, MAX_SERVICIOS, CONDICIONES, VIGENCIA_ANTERIOR, SINPE, SPA, colones, enIdioma } from './catalogo.mjs';
 import { disenoPorId, disenosDisponibles } from './disenos.mjs';
 import { RESERVA, enlaceWhatsApp, mensajeReserva } from '../../certificados/js/reserva.mjs';
 import { maquetarMensaje, maquetar, textoQueCabe } from '../../certificados/js/maquetar.mjs';
@@ -113,7 +113,6 @@ export async function crearPedido(entrada, opciones = {}) {
   if (correoDestino && !correoValido(correoDestino)) throw new ErrorPedido(E.destino);
 
   // ¿Cabe todo en la tarjeta?
-  const serviciosTexto = textoServicios(items);
   const medir = await medidor();
   const serviciosTexto = textoQueCabe(diseno, paraTarjeta, medir);
   if (!maquetarMensaje(diseno.campos.mensaje, mensaje, medir).cabe) throw new ErrorPedido(E.mensaje);
@@ -134,6 +133,7 @@ export async function crearPedido(entrada, opciones = {}) {
     comprador,
     destinatario: { correo: correoDestino || null },
     metodo,
+    condiciones: { ...CONDICIONES }, // las que vio al comprar: valen para siempre en este pedido
   };
   if (metodo === 'sinpe' && enPruebas()) datos.modo = 'test';
   if (metodo === 'tarjeta') {
@@ -219,7 +219,7 @@ export async function emitirTarjeta(id, { confirmadoPor, cambios = () => ({}), p
   if (!codigo) throw new Error('No se pudo generar un código único');
   const ahora = new Date().toISOString();
   const pagado = await db.modificar(id, (p) => (puede(p) ? {
-    ...p, ...cambios(p), estado: 'pagado', codigo, pagadoEn: ahora, confirmadoPor, vence: sumarMeses(ahora, VIGENCIA_MESES),
+    ...p, ...cambios(p), ...(prueba ? { modo: 'test' } : {}), estado: 'pagado', codigo, pagadoEn: ahora, confirmadoPor, vence: sumarMeses(ahora, vigenciaDe(p)),
     correoTarjeta: { estado: 'pendiente', envio: 1, intentos: 0 },
   } : null));
   if (!pagado) {
@@ -365,6 +365,14 @@ const TEXTOS = {
     btnComprobante: 'Enviar comprobante por WhatsApp',
     tuPedido: (p) => `Tu pedido ${p.id}`,
     comoUsar: (p) => `<b>Cómo usarla:</b> reserva tu cita por WhatsApp y menciona el código <b>${p.codigo}</b>. Válida hasta el <b>${fechaCorta(p.vence)[0]}</b>. Se usa una sola vez y no se cambia por dinero.`,
+    tituloCondiciones: 'Condiciones de la tarjeta',
+    condiciones: (p) => [
+      `Es válida por <b>${p.condiciones.vigenciaMeses} meses</b> desde que se emite, al confirmarse el pago.`,
+      'La reserva previa es obligatoria y está sujeta a disponibilidad.',
+      ...(variosEnUnaVisita(p) ? ['Todos los tratamientos incluidos se disfrutan en una misma visita.'] : []),
+      ...(p.vence ? [] : ['Se usa una sola vez y no se cambia por dinero.']),
+      'Las cancelaciones y reprogramaciones realizadas el mismo día de la cita, así como las inasistencias, tienen un recargo del 30% del valor del servicio reservado. Se abona por SINPE Móvil y se cobra por separado: no se descuenta de la tarjeta.',
+    ],
     reserva: ['Reserva tu experiencia',
       'Para hacer efectiva tu tarjeta de regalo, debes reservar tu cita con antelación. Todas las citas están sujetas a disponibilidad.',
       'Haz clic en el siguiente botón para consultar la disponibilidad del spa y reservar tu cita por WhatsApp.'],
@@ -390,6 +398,14 @@ const TEXTOS = {
     btnComprobante: 'Send receipt on WhatsApp',
     tuPedido: (p) => `Your order ${p.id}`,
     comoUsar: (p) => `<b>How to use it:</b> book your appointment on WhatsApp and mention the code <b>${p.codigo}</b>. Valid until <b>${fechaCorta(p.vence, 'en')[0]}</b>. It can be used once and cannot be exchanged for cash.`,
+    tituloCondiciones: 'Gift card terms',
+    condiciones: (p) => [
+      `Valid for <b>${p.condiciones.vigenciaMeses} months</b> from the date it is issued, once payment is confirmed.`,
+      'Advance booking is required and subject to availability.',
+      ...(variosEnUnaVisita(p) ? ['All the treatments included must be enjoyed in a single visit.'] : []),
+      ...(p.vence ? [] : ['It can be used once and cannot be exchanged for cash.']),
+      'Same-day cancellations, same-day rescheduling and no-shows incur a 30% fee based on the value of the booked service. It is payable by SINPE Móvil and charged separately: it is not deducted from the gift card.',
+    ],
     reserva: ['Book your experience',
       'To redeem your gift card, you must book your appointment in advance. All appointments are subject to availability.',
       'Click the button below to check the spa’s availability and book your appointment on WhatsApp.'],
@@ -412,6 +428,10 @@ const marco = (contenido, idioma = 'es') => `<!doctype html><html lang="${idioma
 const listaServicios = (p, campo = 'nombre', idioma = p.idioma) =>
   p.servicios.map((s) => `<li>${s.cantidad > 1 ? s.cantidad + ' × ' : ''}${esc(s[campo] || s.nombre)} <span style="color:#8a7f70">(${monto(s.precio * s.cantidad, idioma)})</span></li>`).join('');
 
+// Solo en los pedidos que se compraron con estas condiciones; los correos de los anteriores no cambian.
+const condiciones = (p, T) => (p.condiciones ? `
+<p style="font-size:13px;color:#6b6258;margin:18px 0 4px"><b>${T.tituloCondiciones}</b></p><ul style="font-size:13px;color:#6b6258;padding-left:18px;margin-top:0">${T.condiciones(p).map((c) => `<li>${c}</li>`).join('')}</ul>` : '');
+
 function correoInstrucciones(p) {
   const T = TEXTOS[p.idioma || 'es'];
   const fila = (k, v, grande) => `<tr><td style="padding:10px 14px">${k}</td><td style="padding:10px 14px;font-weight:bold${grande ? ';font-size:18px' : ''}">${v}</td></tr>`;
@@ -422,7 +442,7 @@ ${fila(T.filas[0], monto(p.total, p.idioma), true)}${fila(T.filas[1], datosSinpe
 </table>
 <p>${T.despues(p)}</p>
 <p style="text-align:center;margin:20px 0">${boton(enlaceWhatsApp(T.waComprobante(p)), T.btnComprobante)}</p>
-<p style="font-size:13px;color:#6b6258"><b>${T.tuPedido(p)}</b></p><ul style="font-size:13px;color:#6b6258;padding-left:18px;margin-top:0">${listaServicios(p)}</ul>`, p.idioma);
+<p style="font-size:13px;color:#6b6258"><b>${T.tuPedido(p)}</b></p><ul style="font-size:13px;color:#6b6258;padding-left:18px;margin-top:0">${listaServicios(p)}</ul>${condiciones(p, T)}`, p.idioma);
 }
 
 function correoAvisoSpa(p) {
@@ -449,7 +469,7 @@ const comoUsar = (p, T) => {
 <h3 style="margin:22px 0 6px;padding-top:18px;border-top:1px solid #eadfc6;font:600 18px Georgia,serif;color:#9c6d22">${titulo}</h3>
 <p style="margin:0 0 10px">${condicion}</p>
 <p style="margin:0">${indicacion}</p>
-<p style="text-align:center;margin:20px 0">${boton(enlaceWhatsApp(mensajeReserva(p.idioma || 'es', p.codigo)), R.boton)}</p>`;
+<p style="text-align:center;margin:20px 0">${boton(enlaceWhatsApp(mensajeReserva(p.idioma || 'es', p.codigo)), R.boton)}</p>${condiciones(p, T)}`;
 };
 
 function correoRegalo(p) {

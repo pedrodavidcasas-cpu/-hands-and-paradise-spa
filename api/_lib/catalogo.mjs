@@ -55,7 +55,12 @@ export const CATALOGO = [
 export const POR_ID = Object.fromEntries(CATALOGO.map((s) => [s.id, s]));
 
 export const MAX_SERVICIOS = 3; // en la tarjeta solo cabe una línea de servicios
-export const VIGENCIA_MESES = 6;
+// Condiciones con las que se vende HOY. Se guardan en cada pedido al crearlo, así que cambiarlas aquí nunca
+// afecta a los pedidos ni a los certificados anteriores.
+export const VIGENCIA_MESES = 3;
+export const CONDICIONES = { version: '2026-12', vigenciaMeses: VIGENCIA_MESES, unaVisita: true };
+// Pedidos creados antes de que se guardaran las condiciones: 6 meses y sin la regla de una sola visita.
+export const VIGENCIA_ANTERIOR = 6;
 
 export const SINPE = { numero: '6463-1733', titular: 'Yanay Enriquez Aguilar' };
 export const SPA = {

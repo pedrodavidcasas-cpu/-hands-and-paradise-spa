@@ -266,6 +266,7 @@ async function dibujar() {
     mensaje: $('mensaje').value.trim(),
     codigo: 'HP-·····',
     vence: T.vence,
+    unaVisita: !!cat.unaVisita && elegidos.length > 1,
   };
   ctx.clearRect(0, 0, lienzo.width, lienzo.height);
   ctx.drawImage(img, 0, 0, lienzo.width, lienzo.height);
