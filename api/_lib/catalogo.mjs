@@ -16,7 +16,7 @@ export const CATALOGO = [
   S('relajante-80', 'Masajes', 'Masaje Relajante (80 min)', 'Masaje Relajante 80 min', 39500, "Relaxing Massage (80 min)", "Relaxing Massage 80 min"),
   S('terapeutico-50', 'Masajes', 'Masaje Terapéutico (50 min)', 'Masaje Terapéutico 50 min', 33900, "Therapeutic Massage (50 min)", "Therapeutic Massage 50 min"),
   S('terapeutico-80', 'Masajes', 'Terapéutico con Estiramientos (80 min)', 'Terapéutico con Estiramientos 80 min', 50850, "Therapeutic Massage & Stretching (80 min)", "Therapeutic & Stretching 80 min"),
-  S('deportivo-50', 'Masajes', 'Masaje Deportivo de Descargas (50 min)', 'Masaje Deportivo 50 min', 33950, "Sports Recovery Massage (50 min)", "Sports Recovery Massage 50 min"),
+  S('deportivo-50', 'Masajes', 'Masaje Deportivo de Descargas (50 min)', 'Masaje Deportivo 50 min', 33900, "Sports Recovery Massage (50 min)", "Sports Recovery Massage 50 min"),
   S('deportivo-80', 'Masajes', 'Deportivo Descargas y Estiramientos (80 min)', 'Deportivo con Estiramientos 80 min', 50850, "Sports Recovery & Stretching (80 min)", "Sports Recovery & Stretching 80 min"),
   S('descontracturante-50', 'Masajes', 'Masaje Descontracturante (50 min)', 'Masaje Descontracturante 50 min', 33900, "Deep Tissue Massage (50 min)", "Deep Tissue Massage 50 min"),
   S('descontracturante-80', 'Masajes', 'Masaje Descontracturante (80 min)', 'Masaje Descontracturante 80 min', 45200, "Deep Tissue Massage (80 min)", "Deep Tissue Massage 80 min"),
