@@ -204,8 +204,12 @@ test('panel (navegador): «Reenviar correo», «Cancelar pedido» y «Actualizar
   assert.match(v.aviso.texto, /Correo reenviado con la misma tarjeta PRUEBA-/);
   assert.equal(sim.correo.enviados.length - correos, 1, 'dos clics = un solo reenvío');
   await pulsar(cancelable, 'cancelar', 1);
-  await hasta(`/cancelado/.test(document.getElementById('msg').textContent)`);
-  v = await vista(cancelable, 'cancelar');
+  await hasta(`/cancelado y archivado/.test(document.getElementById('msg').textContent)`);
+  // Cancelar lo saca de la gestión habitual: el pedido se consulta en «Archivados».
+  await hasta(`!document.querySelector('#lista [data-id="${cancelable}"]')`);
+  await js(`document.querySelector('[data-f=archivados]').click(); 1`);
+  await hasta(`!!document.querySelector('#lista-archivados [data-id="${cancelable}"]')`);
+  v = await vista(cancelable, 'restaurar');
   assert.equal(v.chipPago, 'Pedido cancelado · sin pago');
   assert.equal(v.pago.tono, 'rojo');
   assert.equal(v.tarjeta.texto, 'No emitida (pedido cancelado)');
@@ -235,7 +239,7 @@ test('panel (navegador): el botón de consulta está en todo pedido pagado en l�
   };
   const casos = [
     [{ ONVO_MODE: '' }, /falta ONVO_MODE/, 503],
-    [{ ONVO_MODE: 'live' }, /ONVO está en modo live/, 400],
+    [{ ONVO_MODE: 'live' }, /ONVO está en modo real/, 400],
     [{ ONVO_SECRET_KEY: '' }, /falta ONVO_SECRET_KEY/, null],
   ];
   for (const [cambio, motivo, http] of casos) {
@@ -248,7 +252,7 @@ test('panel (navegador): el botón de consulta está en todo pedido pagado en l�
       assert.equal(await botonVisible(), 'Volver a consultar ONVO', JSON.stringify(cambio));
       assert.match((await vista(id, 'conciliar')).pago.texto, motivo, 'el pedido dice por qué no se puede consultar');
       assert.match(await js(`document.getElementById('modo').textContent`), motivo, 'y también el aviso de arriba');
-      if (http) assert.match(await js(`document.getElementById('diagnostico').textContent`), /Último aviso rechazado: .*(ONVO_MODE|modo test)/);
+      if (http) assert.match(await js(`document.getElementById('diagnostico').textContent`), /Último aviso rechazado: .*(ONVO_MODE|modo de prueba)/);
       await pulsar(id, 'conciliar', 1);
       await hasta(`document.getElementById('msg').className.includes('mal')`);
       assert.match((await vista(id, 'conciliar')).aviso.texto, motivo);
