@@ -13,6 +13,7 @@ import * as db from './almacen.mjs';
 import { enviarCorreo, esc } from './correo.mjs';
 import { validez } from './pagos/validez.mjs';
 import { enPruebas } from './entorno.mjs';
+import { motivoNoArchivable, marcarArchivado, quitarArchivado } from './archivo.mjs';
 
 const LETRAS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // sin 0/O, 1/I/L
 const aleatorio = (n) => Array.from({ length: n }, () => LETRAS[randomInt(LETRAS.length)]).join('');
@@ -344,9 +345,37 @@ export async function autorizarCanje(id, huella) {
   return r;
 }
 
+// Cancelar y archivar es UNA sola escritura: o pasan las dos cosas o ninguna. Si queda algo financiero sin resolver
+// (p. ej. un pago procesándose), se cancela igual que siempre pero sigue a la vista.
 export async function cancelar(id) {
-  const r = await db.actualizar(id, 'pendiente', { estado: 'cancelado', canceladoEn: new Date().toISOString() });
+  const r = await db.modificar(id, (p) => {
+    if (p.estado !== 'pendiente') return null;
+    const cancelado = { ...p, estado: 'cancelado', canceladoEn: new Date().toISOString() };
+    return motivoNoArchivable(cancelado) ? cancelado : marcarArchivado(cancelado, 'cancelado');
+  });
   if (!r) throw new ErrorPedido('Solo se pueden cancelar pedidos pendientes.');
+  return r;
+}
+
+// Las reglas se comprueban dentro del cambio atómico, con el pedido recién leído.
+export async function archivar(id) {
+  const r = await db.modificar(id, (p) => {
+    if (p.archivado) throw new ErrorPedido('Este pedido ya está archivado.');
+    const motivo = motivoNoArchivable(p);
+    if (motivo) throw new ErrorPedido(`Este pedido no se puede archivar: ${motivo}.`);
+    return marcarArchivado(p, 'manual');
+  });
+  if (!r) throw new ErrorPedido('Ese pedido no existe.');
+  return r;
+}
+
+// Solo quita la marca: el pedido vuelve a la lista con el mismo estado que tenía.
+export async function restaurar(id) {
+  const r = await db.modificar(id, (p) => {
+    if (!p.archivado) throw new ErrorPedido('Este pedido no está archivado.');
+    return quitarArchivado(p);
+  });
+  if (!r) throw new ErrorPedido('Ese pedido no existe.');
   return r;
 }
 

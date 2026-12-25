@@ -8,6 +8,7 @@
 //   falla con ErrorAlmacen. Nunca se recurre a la otra base.
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
+import { mantenerArchivo } from './archivo.mjs';
 
 // URL y token siempre se toman en pareja (nunca la URL de una base con el token de otra).
 const par = (u, t) => (process.env[u] && process.env[t] ? [process.env[u], process.env[t], u] : null);
@@ -99,14 +100,23 @@ export async function obtener(id) {
 // lectura y la escritura, se vuelve a leer y se reintenta. Así dos confirmaciones simultáneas
 // nunca pisan una a la otra (evita códigos o tarjetas duplicadas).
 const CAS = "if redis.call('GET', KEYS[1]) == ARGV[1] then redis.call('SET', KEYS[1], ARGV[2]) return 1 else return 0 end";
+// Todo cambio pasa por mantenerArchivo(): si un pedido archivado recibe un pago, un reembolso o una disputa, vuelve
+// a la lista en la MISMA escritura. Cuando cambia la marca, el índice de archivados cambia con ella (mismo script).
+const ARCHIVADOS = 'cert:archivados';
+const CAS_ARCHIVO = "if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end redis.call('SET', KEYS[1], ARGV[2]) if ARGV[3] == '1' then redis.call('ZADD', KEYS[2], ARGV[4], ARGV[5]) else redis.call('ZREM', KEYS[2], ARGV[5]) redis.call('ZADD', KEYS[3], 'XX', ARGV[4], ARGV[5]) end return 1";
+const cambiar = (p, fn) => { const nuevo = fn(p); return nuevo ? mantenerArchivo(nuevo) : null; };
 export async function modificar(id, fn) {
   if (MODO_ALMACEN === 'upstash') {
     for (let i = 0; i < 8; i++) {
       const crudo = await kv('GET', K(id));
       if (!crudo) return null;
-      const nuevo = fn(JSON.parse(crudo));
+      const p = JSON.parse(crudo), antes = !!p.archivado;
+      const nuevo = cambiar(p, fn);
       if (!nuevo) return null;
-      if (await kv('EVAL', CAS, 1, K(id), crudo, JSON.stringify(nuevo))) return nuevo;
+      if (antes !== !!nuevo.archivado) {
+        // Al volver a la lista, sube entre los recientes: si no, un pedido antiguo quedaría fuera de los 200.
+        if (await kv('EVAL', CAS_ARCHIVO, 3, K(id), ARCHIVADOS, 'cert:pedidos', crudo, JSON.stringify(nuevo), nuevo.archivado ? '1' : '0', Date.now(), id)) return nuevo;
+      } else if (await kv('EVAL', CAS, 1, K(id), crudo, JSON.stringify(nuevo))) return nuevo;
     }
     throw new Error('Conflicto al guardar el pedido ' + id);
   }
@@ -114,7 +124,7 @@ export async function modificar(id, fn) {
     const db = await leerLocal();
     const p = db.pedidos[id];
     if (!p) return null;
-    const nuevo = fn(structuredClone(p));
+    const nuevo = cambiar(structuredClone(p), fn);
     if (!nuevo) return null;
     db.pedidos[id] = nuevo;
     await guardarLocal(db);
@@ -166,6 +176,39 @@ export async function listar(limite = 200) {
   }
   const db = await leerEnCola();
   return Object.values(db.pedidos).sort((a, b) => b.creado.localeCompare(a.creado)).slice(0, limite);
+}
+
+// Pedidos de la gestión habitual: los más recientes SIN contar los archivados, así que archivar nunca quita sitio
+// a los activos. Solo se descargan los pedidos que se van a mostrar; de los demás se mira únicamente el índice.
+const BLOQUE = 500;
+export async function listarActivos(limite = 200) {
+  const recientes = (l) => l.filter((p) => !p.archivado).sort((a, b) => b.creado.localeCompare(a.creado));
+  if (MODO_ALMACEN === 'upstash') {
+    const ids = [];
+    for (let desde = 0; ids.length < limite; desde += BLOQUE) {
+      const pagina = await kv('ZRANGE', 'cert:pedidos', desde, desde + BLOQUE - 1, 'REV');
+      if (!pagina.length) break;
+      const marcas = await kv('ZMSCORE', ARCHIVADOS, ...pagina);
+      ids.push(...pagina.filter((_, i) => marcas[i] === null));
+      if (pagina.length < BLOQUE) break;
+    }
+    if (!ids.length) return [];
+    return recientes((await kv('MGET', ...ids.slice(0, limite).map(K))).filter(Boolean).map((v) => JSON.parse(v)));
+  }
+  const visto = (p) => (p.historialArchivo || []).at(-1)?.en || p.creado;
+  const db = await leerEnCola();
+  return recientes(Object.values(db.pedidos).filter((p) => !p.archivado).sort((a, b) => visto(b).localeCompare(visto(a))).slice(0, limite));
+}
+
+// Página de archivados, del último archivado al primero. siguiente: desde dónde seguir (null = no hay más).
+export async function listarArchivados(desde = 0, limite = 20) {
+  if (MODO_ALMACEN === 'upstash') {
+    const ids = await kv('ZRANGE', ARCHIVADOS, desde, desde + limite - 1, 'REV');
+    const vals = ids.length ? await kv('MGET', ...ids.map(K)) : [];
+    return { pedidos: vals.filter(Boolean).map((v) => JSON.parse(v)), siguiente: ids.length < limite ? null : desde + ids.length };
+  }
+  const l = Object.values((await leerEnCola()).pedidos).filter((p) => p.archivado).sort((a, b) => b.archivado.en.localeCompare(a.archivado.en)).slice(desde, desde + limite);
+  return { pedidos: l, siguiente: l.length < limite ? null : desde + l.length };
 }
 
 // ---------- intentos fallidos de clave en el panel ----------
