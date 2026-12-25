@@ -82,6 +82,8 @@ input:focus,textarea:focus,button:focus-visible,.diseno:focus-visible{outline:2p
 #cuenta-msj:empty::before{content:"0/220"}
 .aviso-letras{color:#f0c36a;font-size:13.5px;margin:8px 0 0}
 .aviso-letras:empty{display:none}
+#quitar-letras{margin-top:8px;min-height:44px;background:transparent;border:1px solid rgba(240,195,106,.55);color:#f0c36a;border-radius:999px;padding:0 18px;font:500 14px Jost,sans-serif;cursor:pointer}
+input[aria-invalid=true],textarea[aria-invalid=true]{border-color:#f0c36a}
 .contador .mal{color:var(--error)}
 .fila2{display:grid;gap:0 14px}
 @media(min-width:560px){.fila2{grid-template-columns:1fr 1fr}}
@@ -210,6 +212,7 @@ input:focus,textarea:focus,button:focus-visible,.diseno:focus-visible{outline:2p
           </label>
           <div class="contador"><span id="aviso-msj" aria-live="polite"></span><span id="cuenta-msj"></span></div>
           <p class="aviso-letras" id="aviso-letras" role="status"></p>
+          <button type="button" class="oculto" id="quitar-letras">Quitarlos de la tarjeta</button>
         </section>
 
         <section class="bloque" id="s4">

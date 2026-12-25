@@ -164,11 +164,27 @@ for (const i of ['es', 'en']) {
     const { maquetarMensaje } = await import('../certificados/js/maquetar.mjs');
     const medir = await medidor();
     for (const d of v) assert.equal(d.largo.mal, !maquetarMensaje(disenoPorId(d.id).campos.mensaje, largo, medir).cabe, d.id);
-    // Emojis: se avisa, pero no se bloquea la compra.
-    await poner({ mensaje: 'Te quiero ❤️🎁, mamá' });
-    assert.match(await js(`document.getElementById('aviso-letras').textContent`), /❤️ 🎁$/);
+    // Emojis y símbolos sin letra en la tarjeta: se explican, no se envía nada y nada se borra solo.
+    await poner({ para: 'Ana 🎁', de: 'Luis', mensaje: 'Te quiero ❤️ <3\u200b, mamá', 'c-nombre': 'Luis', 'c-correo': 'luis@example.com', 'c-tel': '88888888' });
+    const antes = [pedidos(), sim.correo.enviados.length, sim.onvo.llamadas];
+    for (const metodo of ['sinpe', 'tarjeta']) {
+      const r = await js(`(() => { const s = document.querySelector('#servicios input'); if (!s.checked) s.click(); document.querySelector('input[name=metodo][value=${metodo}]').click(); document.getElementById('form').requestSubmit();
+        return { aviso: document.getElementById('aviso-letras').textContent, error: document.getElementById('error').textContent, foco: document.activeElement.id, para: document.getElementById('para').value, mensaje: document.getElementById('mensaje').value, marcados: [...document.querySelectorAll('[aria-invalid=true]')].map((e) => e.id), libre: !document.getElementById('enviar').disabled }; })()`);
+      assert.match(r.aviso, i === 'es' ? /🎁 ❤️ < \(carácter invisible\)$/ : /🎁 ❤️ < \(invisible character\)$/);
+      assert.match(r.error, i === 'es' ? /no se pueden imprimir/ : /can’t be printed/);
+      assert.deepEqual([r.foco, r.para, r.mensaje, r.marcados, r.libre], ['para', 'Ana 🎁', 'Te quiero ❤️ <3\u200b, mamá', ['para', 'mensaje'], true]);
+    }
+    await foto(`emojis-${i}-390`);
+    await espera(300);
+    assert.deepEqual([pedidos(), sim.correo.enviados.length, sim.onvo.llamadas], antes, 'no se registró ni se cobró nada');
+    // Solo si la persona lo pide.
+    await js(`document.getElementById('quitar-letras').click()`);
+    assert.deepEqual(await js(`[document.getElementById('para').value, document.getElementById('mensaje').value, document.getElementById('aviso-letras').textContent, document.getElementById('error').textContent, document.querySelectorAll('[aria-invalid]').length, document.getElementById('quitar-letras').offsetParent]`), ['Ana', 'Te quiero 3, mamá', '', '', 0, null]);
     await poner({ mensaje: 'Señora: ¡100% “feliz” — año nuevo… €5!' });
     assert.equal(await js(`document.getElementById('aviso-letras').textContent`), '');
+    await js(`document.querySelector('input[name=metodo][value=sinpe]').click(); document.getElementById('form').requestSubmit()`);
+    await hasta(`!document.getElementById('pago').classList.contains('oculto')`);
+    assert.equal(pedidos(), antes[0] + 1, 'sin emojis, la compra sigue igual que siempre');
   });
 }
 
