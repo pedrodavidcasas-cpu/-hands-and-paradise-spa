@@ -7,7 +7,7 @@ import { randomInt, randomBytes } from 'node:crypto';
 import { POR_ID, MAX_SERVICIOS, VIGENCIA_MESES, SINPE, SPA, colones, enIdioma } from './catalogo.mjs';
 import { disenoPorId, disenosDisponibles } from './disenos.mjs';
 import { RESERVA, enlaceWhatsApp, mensajeReserva } from '../../certificados/js/reserva.mjs';
-import { maquetarMensaje, maquetar, textoServicios } from '../../certificados/js/maquetar.mjs';
+import { maquetarMensaje, maquetar, textoQueCabe } from '../../certificados/js/maquetar.mjs';
 import { generarPdf, medidor } from './pdf.mjs';
 import * as db from './almacen.mjs';
 import { enviarCorreo, esc } from './correo.mjs';
@@ -87,6 +87,7 @@ export async function crearPedido(entrada, opciones = {}) {
 
   const lista = Array.isArray(entrada.servicios) ? entrada.servicios : [];
   const items = [];
+  const paraTarjeta = []; // los mismos servicios, con el texto «breve» por si la duración no cabe
   for (const s of lista) {
     // Solo identificadores propios del catálogo: «constructor» o «__proto__» no son servicios.
     const base = s && typeof s.id === 'string' && Object.hasOwn(POR_ID, s.id) ? POR_ID[s.id] : null;
@@ -94,6 +95,7 @@ export async function crearPedido(entrada, opciones = {}) {
     if (!base || items.some((i) => i.id === base.id)) continue;
     const srv = enIdioma(base, idioma);
     items.push({ id: srv.id, nombre: srv.nombre, corto: srv.corto, nombreEs: base.nombre, precio: srv.precio, cantidad });
+    paraTarjeta.push({ ...srv, cantidad });
   }
   if (!items.length) throw new ErrorPedido(E.servicio);
   if (items.length > MAX_SERVICIOS) throw new ErrorPedido(E.max(MAX_SERVICIOS));
@@ -113,6 +115,7 @@ export async function crearPedido(entrada, opciones = {}) {
   // ¿Cabe todo en la tarjeta?
   const serviciosTexto = textoServicios(items);
   const medir = await medidor();
+  const serviciosTexto = textoQueCabe(diseno, paraTarjeta, medir);
   if (!maquetarMensaje(diseno.campos.mensaje, mensaje, medir).cabe) throw new ErrorPedido(E.mensaje);
   const prueba = maquetar(diseno, { para, de, servicios: serviciosTexto }, medir);
   if (prueba.some((o) => o.texto.endsWith('…'))) throw new ErrorPedido(E.cabe);

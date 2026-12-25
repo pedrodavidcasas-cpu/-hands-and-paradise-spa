@@ -5,7 +5,7 @@
  * precio que se cobra lo decide siempre el servidor. Si este archivo fallara, la compra sigue igual.
  */
 import { complementos, masDuracion, ahorro, FICHAS } from '/certificados/js/recomendaciones.mjs';
-import { maquetar, textoServicios, FUENTES } from '/certificados/js/maquetar.mjs';
+import { maquetar, textoQueCabe, FUENTES } from '/certificados/js/maquetar.mjs';
 
 const IDIOMA = document.documentElement.lang === 'en' ? 'en' : 'es';
 const T = {
@@ -94,7 +94,7 @@ const medir = (t, tam, f) => { ctx.font = `${FUENTES[f].estilo} ${FUENTES[f].pes
 function cabe(ids) {
   const diseno = cat.disenos.find((d) => d.id === document.querySelector('.diseno[aria-pressed=true]')?.dataset.id);
   if (!diseno) return false;
-  const servicios = textoServicios(ids.map((id) => ({ ...servicio(id), cantidad: 1 })));
+  const servicios = textoQueCabe(diseno, ids.map((id) => ({ ...servicio(id), cantidad: 1 })), medir);
   return !maquetar(diseno, { servicios }, medir).some((o) => o.texto.endsWith('…'));
 }
 

@@ -6,12 +6,16 @@ import { WHATSAPP } from '../../certificados/js/reserva.mjs';
 // lo que mande el navegador.
 const CAT_EN = { Masajes: 'Massages', Faciales: 'Facials', Paquetes: 'Packages' };
 const S = (id, categoria, nombre, corto, precio, name, short) => ({ id, categoria, nombre, corto, precio, en: { categoria: CAT_EN[categoria], nombre: name, corto: short } });
+// Servicios de una sola duración: «breve» es el texto de la tarjeta SIN los minutos. Solo se imprime si con
+// ellos no cabe en el diseño (no hay otra versión con la que confundirlo).
+const sinDuracion = (t) => t.replace(/ \d+ min$/, '');
+const U = (...a) => { const s = S(...a); return { ...s, breve: sinDuracion(s.corto), en: { ...s.en, breve: sinDuracion(s.en.corto) } }; };
 
 // Devuelve el servicio con los textos en el idioma pedido ('es' o 'en').
 export const enIdioma = (s, idioma) => (idioma === 'en' ? { ...s, ...s.en, en: undefined } : { ...s, en: undefined });
 
 export const CATALOGO = [
-  S('cubano-50', 'Masajes', 'Masaje Cubano con Ron (50 min)', 'Masaje Cubano con Ron', 33900, "Cuban Rum Massage (50 min)", "Cuban Rum Massage"),
+  U('cubano-50', 'Masajes', 'Masaje Cubano con Ron (50 min)', 'Masaje Cubano con Ron 50 min', 33900, "Cuban Rum Massage (50 min)", "Cuban Rum Massage 50 min"),
   S('relajante-50', 'Masajes', 'Masaje Relajante (50 min)', 'Masaje Relajante 50 min', 28250, "Relaxing Massage (50 min)", "Relaxing Massage 50 min"),
   S('relajante-80', 'Masajes', 'Masaje Relajante (80 min)', 'Masaje Relajante 80 min', 39500, "Relaxing Massage (80 min)", "Relaxing Massage 80 min"),
   S('terapeutico-50', 'Masajes', 'Masaje Terapéutico (50 min)', 'Masaje Terapéutico 50 min', 33900, "Therapeutic Massage (50 min)", "Therapeutic Massage 50 min"),
@@ -34,14 +38,14 @@ export const CATALOGO = [
   S('cuatro-manos-80', 'Masajes', 'Masaje a 4 manos (80 min)', 'Masaje a 4 manos 80 min', 90000, "Four-Hands Massage (80 min)", "Four-Hands Massage 80 min"),
   S('parejas-50', 'Masajes', 'Masaje en parejas (50 min)', 'Masaje en parejas 50 min', 50000, "Couples Massage (50 min)", "Couples Massage 50 min"),
   S('parejas-80', 'Masajes', 'Masaje en parejas (80 min)', 'Masaje en parejas 80 min', 75000, "Couples Massage (80 min)", "Couples Massage 80 min"),
-  S('limpieza', 'Faciales', 'Limpieza Profunda', 'Limpieza Facial Profunda', 25000, "Deep Cleansing Facial", "Deep Cleansing Facial"),
-  S('acne', 'Faciales', 'Facial Control Acné', 'Facial Control Acné', 25000, "Acne Control Facial", "Acne Control Facial"),
-  S('bioage', 'Faciales', 'Facial Rejuvenecedor Bioage', 'Facial Rejuvenecedor Bioage', 35000, "Bioage Rejuvenating Facial", "Bioage Rejuvenating Facial"),
-  S('hilos-seda', 'Faciales', 'Hidratación Profunda "Hilos de Seda"', 'Hidratación "Hilos de Seda"', 25000, "\"Silk Threads\" Deep Hydration Facial", "\"Silk Threads\" Hydration Facial"),
-  S('despigmentante', 'Faciales', 'Despigmentante Avanzado', 'Despigmentante Avanzado', 35000, "Advanced Depigmenting Facial", "Advanced Depigmenting Facial"),
-  S('peeling-t35p', 'Faciales', 'Peeling Alta Gama Regenerador (T35P)', 'Peeling Regenerador T35P', 40000, "Premium Regenerating Peel (T35P)", "Premium Regenerating Peel"),
-  S('peeling-antioxidante', 'Faciales', 'Peeling Antioxidante e Iluminador', 'Peeling Antioxidante', 25000, "Antioxidant Brightening Peel", "Antioxidant Brightening Peel"),
-  S('lifting', 'Faciales', 'Lifting Facial Sin Cirugía', 'Lifting Facial Sin Cirugía', 25000, "Non-Surgical Facial Lift", "Non-Surgical Facial Lift"),
+  U('limpieza', 'Faciales', 'Limpieza Profunda (60 min)', 'Limpieza Facial Profunda 60 min', 25000, "Deep Cleansing Facial (60 min)", "Deep Cleansing Facial 60 min"),
+  U('acne', 'Faciales', 'Facial Control Acné (90 min)', 'Facial Control Acné 90 min', 25000, "Acne Control Facial (90 min)", "Acne Control Facial 90 min"),
+  U('bioage', 'Faciales', 'Facial Rejuvenecedor Bioage (60 min)', 'Facial Rejuvenecedor Bioage 60 min', 35000, "Bioage Rejuvenating Facial (60 min)", "Bioage Rejuvenating Facial 60 min"),
+  U('hilos-seda', 'Faciales', 'Hidratación Profunda "Hilos de Seda" (60 min)', 'Hidratación "Hilos de Seda" 60 min', 25000, "\"Silk Threads\" Deep Hydration Facial (60 min)", "\"Silk Threads\" Hydration Facial 60 min"),
+  U('despigmentante', 'Faciales', 'Despigmentante Avanzado (60 min)', 'Despigmentante Avanzado 60 min', 35000, "Advanced Depigmenting Facial (60 min)", "Advanced Depigmenting Facial 60 min"),
+  U('peeling-t35p', 'Faciales', 'Peeling Alta Gama Regenerador (T35P) (60 min)', 'Peeling Regenerador T35P 60 min', 40000, "Premium Regenerating Peel (T35P) (60 min)", "Premium Regenerating Peel 60 min"),
+  U('peeling-antioxidante', 'Faciales', 'Peeling Antioxidante e Iluminador (60 min)', 'Peeling Antioxidante 60 min', 25000, "Antioxidant Brightening Peel (60 min)", "Antioxidant Brightening Peel 60 min"),
+  U('lifting', 'Faciales', 'Lifting Facial Sin Cirugía (60 min)', 'Lifting Facial Sin Cirugía 60 min', 25000, "Non-Surgical Facial Lift (60 min)", "Non-Surgical Facial Lift 60 min"),
   S('paquete-1', 'Paquetes', 'Paquete 1: Relajación Total & Facial Profundo (2 h)', 'Paquete Relajación Total & Facial', 60000, "Package 1: Total Relaxation & Deep Facial (2 h)", "Total Relaxation & Facial Package"),
   S('paquete-2', 'Paquetes', 'Paquete 2: Reductivo (2 h)', 'Paquete Reductivo', 75000, "Package 2: Slimming (2 h)", "Slimming Package"),
   S('paquete-3', 'Paquetes', 'Paquete 3: Relajación Profunda & Acupresión (90 min)', 'Paquete Relajación & Acupresión', 50000, "Package 3: Deep Relaxation & Acupressure (90 min)", "Deep Relaxation & Acupressure Package"),

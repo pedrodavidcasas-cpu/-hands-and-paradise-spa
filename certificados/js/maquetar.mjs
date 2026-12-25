@@ -119,3 +119,13 @@ export function maquetar(diseno, datos, medir) {
 export function textoServicios(items) {
   return items.map((s) => (s.cantidad > 1 ? s.cantidad + '× ' : '') + s.corto).join(' + ');
 }
+
+// Igual, pero si con todas las duraciones no cabe en el diseño, usa el texto «breve» de los servicios que lo
+// tienen. Así, indicar la duración nunca impide una combinación que sin ella sí se podía imprimir.
+export function textoQueCabe(diseno, items, medir) {
+  const completo = textoServicios(items);
+  const cabe = (t) => !ajustar(t, diseno.campos.servicios.ancho, TAM_CAMPO, TAM_MIN, 'campo', medir).cortado;
+  if (cabe(completo)) return completo;
+  const breve = textoServicios(items.map((s) => ({ ...s, corto: s.breve || s.corto })));
+  return cabe(breve) ? breve : completo;
+}
