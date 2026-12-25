@@ -118,7 +118,7 @@ test('idioma: al volver del pago en línea se sigue viendo el mismo pedido', { s
   await hasta(`document.getElementById('ep-titulo').textContent === 'Payment not found'`);
 });
 
-const COND = { es: [/Es válida por 6 meses desde que se confirma el pago/, /Se usa una sola vez/, /No se cambia por dinero/], en: [/Valid for 6 months from payment confirmation/, /It can be used once/, /It cannot be exchanged for cash/] };
+const COND = { es: [/Es válida por 3 meses desde que se confirma el pago/, /Se usa una sola vez/, /No se cambia por dinero/, /todos se disfrutan en una misma visita/, /inasistencias, tienen un recargo del 30% .*SINPE Móvil y se cobra por separado/], en: [/Valid for 3 months from payment confirmation/, /It can be used once/, /It cannot be exchanged for cash/, /enjoyed in a single visit/, /no-shows incur a 30% fee .*SINPE Móvil and charged separately/] };
 const PAGO = { es: [/Confirmación manual/, /Se verifica automáticamente/], en: [/Manual confirmation/, /verified automatically/] };
 for (const i of ['es', 'en']) {
   test(`tarjetas (${i}): condiciones visibles antes de pagar, métodos explicados, muestra sin validez y etiquetas`, { skip: omitir }, async () => {
@@ -253,6 +253,9 @@ test('catálogo público: precios, duraciones y secciones iguales en español, i
   const es = leer('index.html'), en = leer('en/index.html');
   assert.deepEqual(es, en);
   assert.deepEqual(es.tarjetas.map((t) => t[0]), ['50 min', '2 h', '2 h', '90 min', '80 min']);
+  // Cada servicio suelto de la portada tiene la misma duración y precio que en las tarjetas de regalo.
+  const par = (min, p) => min + '·' + p;
+  assert.deepEqual(es.precios.map(([m, p]) => par(m, p)).sort(), CATALOGO.filter((s) => s.categoria !== 'Paquetes' && s.id !== 'cubano-50').map((s) => par(s.nombre.match(/\((\d+) min\)$/)[1], s.precio)).sort());
   const orden = (l) => l.map(Number).sort((a, b) => a - b);
   assert.deepEqual(orden([...es.precios, ...es.tarjetas].map((x) => x[1])), orden(CATALOGO.map((s) => s.precio)));
 });

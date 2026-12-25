@@ -90,28 +90,28 @@ for (const i of ['es', 'en']) {
     await marcar('relajante-50');
     await espera(200);
     v = await js(VISTA);
-    assert.deepEqual([v.elegidos, v.sugeridos, v.total], [['relajante-50'], ['limpieza', 'hilos-seda'], 28250]);
+    assert.deepEqual([v.elegidos, v.sugeridos, v.total], [['relajante-50'], ['reflexologia-25'], 28250]);
     assert.match(v.duracion[0], i === 'es' ? /«Masaje Relajante \(50 min\)» por «Masaje Relajante \(80 min\)» por ₡11\.250 adicionales/ : /“Relaxing Massage \(50 min\)” to “Relaxing Massage \(80 min\)” for an additional ₡11,250/);
     await js(`document.getElementById('sugerencias').scrollIntoView({ block: 'center' })`);
     await hasta(`[...document.querySelectorAll('.sugerencia img')].every((x) => x.complete && x.naturalWidth > 0)`);
     await foto(`sug-${i}-390`);
     const antes = await pixeles();
-    await pulsar('#sug-lista .sug-boton[data-id=limpieza]');
+    await pulsar('#sug-lista .sug-boton[data-id=reflexologia-25]');
     await espera(250);
     v = await js(VISTA);
-    assert.deepEqual([v.elegidos, v.resumen, v.sugeridos, v.total], [['limpieza', 'relajante-50'], ['relajante-50', 'limpieza'], ['reflexologia-25'], await precio('relajante-50', 'limpieza')]);
-    assert.match(v.aviso, i === 'es' ? /Agregaste «Limpieza Profunda»\. Total: ₡53\.250/ : /You added “Deep Cleansing Facial”\. Total: ₡53,250/);
+    assert.deepEqual([v.elegidos, v.resumen, v.sugeridos, v.total], [['reflexologia-25', 'relajante-50'], ['relajante-50', 'reflexologia-25'], [], await precio('relajante-50', 'reflexologia-25')]);
+    assert.match(v.aviso, i === 'es' ? /Agregaste «Reflexología Podal \(25 min\)»\. Total: ₡45\.200/ : /You added “Foot Reflexology \(25 min\)”\. Total: ₡45,200/);
     assert.equal(await js(`document.activeElement.id`), 'sugerencias-aviso');
-    assert.match(v.muestra, i === 'es' ? /Limpieza Profunda/ : /Deep Cleansing/);
+    assert.match(v.muestra, i === 'es' ? /Reflexología Podal/ : /Foot Reflexology/);
     assert.notEqual(await pixeles(), antes, 'la vista previa cambió');
-    assert.match(v.recap, i === 'es' ? /^2 servicios · ₡53\.250 · SINPE Móvil$/ : /^2 services · ₡53,250 · SINPE Móvil$/);
+    assert.match(v.recap, i === 'es' ? /^2 servicios · ₡45\.200 · SINPE Móvil$/ : /^2 services · ₡45,200 · SINPE Móvil$/);
     await foto(`sug-agregado-${i}-390`);
     // Quitar desde el resumen, y volver a agregar y quitar desde el aviso.
-    await pulsar('#lista-resumen li[data-id=limpieza] .quitar');
+    await pulsar('#lista-resumen li[data-id=reflexologia-25] .quitar');
     await espera(100);
     v = await js(VISTA);
-    assert.deepEqual([v.elegidos, v.sugeridos, v.total], [['relajante-50'], ['limpieza', 'hilos-seda'], 28250]);
-    await pulsar('#sug-lista .sug-boton[data-id=limpieza]');
+    assert.deepEqual([v.elegidos, v.sugeridos, v.total], [['relajante-50'], ['reflexologia-25'], 28250]);
+    await pulsar('#sug-lista .sug-boton[data-id=reflexologia-25]');
     await pulsar('#sugerencias-aviso .quitar');
     await espera(100);
     v = await js(VISTA);
@@ -121,7 +121,7 @@ for (const i of ['es', 'en']) {
     assert.deepEqual((await js(VISTA)).sugeridos, []);
     assert.equal(await js(`document.getElementById('sugerencias').offsetParent`), null);
     await marcar('drenaje-80');
-    assert.deepEqual((await js(VISTA)).sugeridos, ['limpieza', 'hilos-seda']);
+    assert.deepEqual((await js(VISTA)).sugeridos, ['reflexologia-25']);
     assert.deepEqual((await js(ESTADO)).campos.mensaje, 'Con cariño');
     assert.equal(pedidos(), 0);
   });
@@ -175,7 +175,7 @@ test('compra con sugerencia y mayor duración: el servidor recibe solo identific
   await js(`document.querySelector('.diseno[data-id=cumpleanos]').click()`);
   await marcar('relajante-50');
   await pulsar('#sug-duracion .sug-boton');
-  await pulsar('#sug-lista .sug-boton[data-id=limpieza]');
+  await pulsar('#sug-lista .sug-boton[data-id=reflexologia-25]');
   await poner({ para: 'Ana', de: 'Luis', 'c-nombre': 'Luis', 'c-correo': 'luis@example.com', 'c-tel': '88888888' });
   await espera(200);
   // Precios manipulados en la página: no llegan al servidor ni cambian lo que se cobra.
@@ -188,9 +188,9 @@ test('compra con sugerencia y mayor duración: el servidor recibe solo identific
   const [[u, cuerpo], ...mas] = await js('window.__cuerpos');
   assert.equal(mas.length, 0);
   assert.match(u, /\/api\/certificados\/pedido$/);
-  assert.deepEqual(JSON.parse(cuerpo).servicios, [{ id: 'relajante-80', cantidad: 1 }, { id: 'limpieza', cantidad: 1 }]);
+  assert.deepEqual(JSON.parse(cuerpo).servicios, [{ id: 'relajante-80', cantidad: 1 }, { id: 'reflexologia-25', cantidad: 1 }]);
   assert.doesNotMatch(cuerpo, /precio|total/);
-  assert.equal(await js(`document.getElementById('p-total').dataset.valor`), String(await precio('relajante-80', 'limpieza')));
+  assert.equal(await js(`document.getElementById('p-total').dataset.valor`), String(await precio('relajante-80', 'reflexologia-25')));
 });
 
 test('servidor: ignora precios enviados, rechaza servicios inventados y no acepta más de los permitidos', { skip: omitir }, async () => {
@@ -199,7 +199,7 @@ test('servidor: ignora precios enviados, rechaza servicios inventados y no acept
   const [e1, d1] = await pedir([{ id: 'relajante-80', cantidad: 1, precio: 1 }, { id: 'reflexologia-25', cantidad: 1, precio: -5000 }]);
   assert.deepEqual([e1, d1.total], [200, await precio('relajante-80', 'reflexologia-25')]);
   const n0 = pedidos();
-  for (const malos of [[{ id: 'inventado' }], [{ id: 'RELAJANTE-50' }], [{ precio: 1 }], [], [{ id: 'limpieza' }, { id: 'acne' }, { id: 'lifting' }, { id: 'relajante-50' }]]) assert.equal((await pedir(malos))[0], 400, JSON.stringify(malos));
+  for (const malos of [[{ id: 'inventado' }], [{ id: 'RELAJANTE-50' }], [{ id: 'constructor' }], [{ id: '__proto__' }], [{ id: 'toString' }], [{ id: ['limpieza'] }], [{ precio: 1 }], [], [{ id: 'limpieza' }, { id: 'acne' }, { id: 'lifting' }, { id: 'relajante-50' }]]) assert.equal((await pedir(malos))[0], 400, JSON.stringify(malos));
   assert.equal(pedidos(), n0);
 });
 
@@ -223,7 +223,7 @@ test('diseño: sin desplazamiento lateral, botones cómodos, etiquetas y teclado
     const r = await js(`(() => { const b = [...document.querySelectorAll('#sug-duracion button, #sug-lista button, #lista-resumen .quitar')].map((e) => { const x = e.getBoundingClientRect(); return { an: x.width, al: x.height, fuera: x.left < 0 || x.right > innerWidth, nombre: e.getAttribute('aria-label') || e.textContent, foco: e.tabIndex }; });
       return { lateral: document.documentElement.scrollWidth - document.documentElement.clientWidth, b }; })()`);
     assert.ok(r.lateral <= 0, `${i} ${w}: se desborda ${r.lateral}`);
-    assert.equal(r.b.length, 4, `${i} ${w}`);
+    assert.equal(r.b.length, 3, `${i} ${w}`);
     for (const x of r.b) assert.ok(x.an >= 44 && x.al >= 44 && !x.fuera && x.nombre.length > 3 && x.foco === 0, `${i} ${w} ${JSON.stringify(x)}`);
     if ([320, 768, 1440].includes(w)) await foto(`sug-${i}-${w}`);
   }
