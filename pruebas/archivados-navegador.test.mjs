@@ -228,6 +228,32 @@ test('enlace del correo SINPE: tras escribir la clave, el panel muestra ese pedi
   assert.equal((await db.obtener(id)).estado, 'pendiente');
 });
 
+test('aviso SINPE (navegador): nota discreta si falló o es incierto, reenvío con confirmación y sin prometer la entrega', { skip: omitir }, async () => {
+  const simFetch = globalThis.fetch;
+  let modo = 422;
+  globalThis.fetch = async (u, i = {}) => (modo && String(u).includes('api.resend.com') && i.body.includes('pendiente de verificaci') ? new Response('{}', { status: modo }) : simFetch(u, i));
+  try {
+    const f = await sinpe('Aviso fallido'); modo = 500; const d = await sinpe('Aviso incierto'); modo = 0; const ok = await sinpe('Aviso aceptado');
+    await entrarAlPanel();
+    await js(`document.querySelector('[data-f=pendiente]').click(); 1`);
+    const nota = (id) => js(`document.querySelector('#lista [data-id="${id}"] [data-aviso]')?.innerText || null`);
+    assert.match(await nota(f), /No se pudo enviar al spa el correo de aviso/); assert.match(await nota(d), /No sabemos si salió/); assert.equal(await nota(ok), null);
+    const tomar = (id) => js(`(() => { const e = document.querySelector('#lista [data-id="${id}"] details'); e.open = true; return e.innerText; })()`);
+    assert.match(await tomar(ok), /aceptado por Resend \(no confirma que llegara a la bandeja de entrada\)/);
+    assert.equal(await js(`/${f}|${d}/.test(document.getElementById('modo').textContent)`), false, 'no se mezcla con las alertas de pago');
+    await js(`document.querySelector('#lista [data-id="${f}"]').scrollIntoView(); 1`);
+    await foto('aviso-sinpe-390');
+    const n = sim.correo.enviados.length;
+    await pulsar(f, 'reenviar_aviso');
+    await hasta(`/Resend aceptó el correo de aviso\\. Eso no confirma/.test(document.getElementById('msg').textContent)`);
+    assert.match(dialogos.at(-1), /no confirma el pago ni escribe al cliente/);
+    assert.equal(sim.correo.enviados.length, n + 1, 'tres clics, un correo');
+    await hasta(`!document.querySelector('#lista [data-id="${f}"] [data-aviso]')`);
+    const p = await db.obtener(f);
+    assert.deepEqual([p.estado, p.codigo], ['pendiente', undefined]);
+  } finally { globalThis.fetch = simFetch; }
+});
+
 test('panel (navegador): «Cargar más» en archivados, estadísticas con archivados y sin desbordes ni botones pequeños', { skip: omitir }, async () => {
   const { cancelar } = await import('../api/_lib/pedidos.mjs');
   const base = await db.obtener(await sinpe());

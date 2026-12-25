@@ -17,7 +17,7 @@ const entrada = (x = {}) => ({ idioma: 'es', condiciones: '2026-12', diseno: 'oc
   comprador: { nombre: 'Luisa <b>Mora', correo: 'luisa@example.com', telefono: '88888888' }, destinatario: { correo: '' }, ...x });
 const ESPERA = 'handsandparadise94@gmail.com';
 const avisos = () => sim.correo.enviados.filter((c) => /pendiente de verificación/.test(c.asunto));
-const ultimoRegistro = () => JSON.parse(registros.filter((l) => l.includes('avisos_pedido_sinpe')).at(-1));
+const ultimoRegistro = () => JSON.parse(registros.filter((l) => l.includes('"aviso_sinpe"')).at(-1));
 
 test('aviso SINPE: un solo correo al spa, con el asunto, los datos, el texto y el botón al panel sin credenciales', async () => {
   const p = await P.crearPedido(entrada());
@@ -33,7 +33,10 @@ test('aviso SINPE: un solo correo al spa, con el asunto, los datos, el texto y e
   assert.deepEqual(sim.correo.enviados.map((x) => x.para).sort(), [ESPERA, 'luisa@example.com'].sort(), 'el cliente recibe sus instrucciones de siempre');
   assert.equal((await db.obtener(p.id)).estado, 'pendiente');
   const r = ultimoRegistro();
-  assert.deepEqual([r.pedido, r.avisoSpa, r.instruccionesCliente], [p.id, 'enviado', 'enviado']);
+  assert.deepEqual([r.pedido, r.estado], [p.id, 'aceptado']);
+  const a = (await db.obtener(p.id)).avisoSpa;
+  assert.deepEqual([a.estado, a.intentos, a.error], ['aceptado', 1, null]);
+  assert.match(a.idResend, /^em_/);
 });
 
 test('aviso SINPE: pedido en inglés → el aviso al spa sigue en español', async () => {
@@ -51,8 +54,8 @@ test('aviso SINPE: Resend caído → el pedido queda pendiente y el fallo queda 
   assert.equal((await db.obtener(p.id)).estado, 'pendiente');
   assert.equal(sim.correo.enviados.length, n0);
   const r = ultimoRegistro();
-  assert.deepEqual([r.pedido, r.avisoSpa], [p.id, 'fallido']);
-  assert.match(r.error, /Resend 500/);
+  assert.deepEqual([r.pedido, r.estado], [p.id, 'incierto'], 'un error del servidor de Resend no demuestra que no saliera');
+  assert.match(r.error, /Resend respondió 500/);
   assert.doesNotMatch(JSON.stringify(r), /@|Luisa|88888888/);
 });
 
@@ -68,7 +71,93 @@ test('aviso SINPE: si el primer envío sí salió pero la respuesta se perdió, 
   try { await P.crearPedido(entrada()); } finally { globalThis.fetch = simFetch; }
   assert.equal(perdidas, 2, 'hubo un segundo intento');
   assert.equal(avisos().length - n0, 1, 'pero un solo correo');
-  assert.equal(ultimoRegistro().avisoSpa, 'enviado');
+  assert.equal(ultimoRegistro().estado, 'aceptado');
+});
+
+// ---------- resultado guardado y reenvío ----------
+const admin = async (b, h = {}) => { const { POST } = await import('../api/certificados/admin.mjs'); const r = await POST(new Request('https://handsandparadisespa.com/api/x', { method: 'POST', headers: { 'content-type': 'application/json', 'x-clave': 'clave-de-prueba-123', ...h }, body: JSON.stringify(b) })); return { status: r.status, d: await r.json() }; };
+// Resend responde lo que diga `modo` a los avisos: un número (HTTP) o 'red' (se corta). entrega: ¿el correo sí salió?
+async function conResend(modo, fn, { entrega = false } = {}) {
+  const simFetch = globalThis.fetch;
+  globalThis.fetch = async (u, i) => {
+    if (!String(u).includes('resend') || !i.body.includes('pendiente de verificaci')) return simFetch(u, i);
+    if (entrega) await simFetch(u, i);
+    if (modo === 'red') throw new TypeError('fetch failed');
+    return new Response(JSON.stringify({ name: 'x', message: 'rechazado para persona@example.com' }), { status: modo });
+  };
+  try { return await fn(); } finally { globalThis.fetch = simFetch; }
+}
+const sinAviso = ({ avisoSpa, ...p }) => p;
+const de = (id) => avisos().filter((c) => c.asunto.endsWith(id)).length;
+
+test('resultado: rechazo claro = fallido; corte, 5xx o 409 = incierto; nunca «entregado»', async () => {
+  for (const [modo, estado, error] of [[422, 'fallido', 'Resend respondió 422'], [403, 'fallido', 'Resend respondió 403'], [429, 'fallido', 'Resend respondió 429'], [500, 'incierto', 'Resend respondió 500'], [409, 'incierto', 'Resend respondió 409'], ['red', 'incierto', 'Resend no respondió']]) {
+    const p = await conResend(modo, () => P.crearPedido(entrada()));
+    const g = await db.obtener(p.id);
+    assert.deepEqual([g.estado, g.avisoSpa.estado, g.avisoSpa.error], ['pendiente', estado, error], String(modo));
+    assert.doesNotMatch(JSON.stringify(g.avisoSpa), /@|entregado/);
+  }
+});
+
+test('reenviar un aviso fallido: solo ese correo; ni pedido nuevo, ni pago, ni certificado, ni mensaje al cliente', async () => {
+  const p = await conResend(422, () => P.crearPedido(entrada()));
+  const antes = await db.obtener(p.id), n = sim.correo.enviados.length, pedidos = (await db.listar(5000)).length, claves = [...sim.redis.keys()].filter((k) => k.startsWith('cert:codigo:')).length;
+  const r = await admin({ accion: 'reenviar_aviso', id: p.id });
+  assert.equal(r.status, 200);
+  assert.deepEqual([r.d.pedido.aviso.estado, r.d.pedido.aviso.alerta, r.d.pedido.aviso.reenviable], ['aceptado', false, false]);
+  const g = await db.obtener(p.id);
+  assert.deepEqual(sinAviso(g), sinAviso(antes), 'solo cambia el resultado del aviso');
+  assert.equal(g.avisoSpa.intentos, 2);
+  assert.equal(sim.correo.enviados.length, n + 1); assert.equal(sim.correo.enviados.at(-1).para, ESPERA);
+  assert.equal((await db.listar(5000)).length, pedidos);
+  assert.equal([...sim.redis.keys()].filter((k) => k.startsWith('cert:codigo:')).length, claves);
+  const otra = await admin({ accion: 'reenviar_aviso', id: p.id });
+  assert.equal(otra.status, 400); assert.match(otra.d.error, /ya aceptó/);
+  assert.equal(de(p.id), 1);
+});
+
+test('reenviar un aviso incierto que SÍ había salido no lo duplica; varios clics a la vez, tampoco', async () => {
+  const p = await conResend('red', () => P.crearPedido(entrada()), { entrega: true });
+  assert.equal(de(p.id), 1);
+  const r = await Promise.all([1, 2, 3, 4].map(() => admin({ accion: 'reenviar_aviso', id: p.id })));
+  assert.ok(r.some((x) => x.status === 200)); assert.ok(r.every((x) => [200, 400, 409].includes(x.status)));
+  assert.equal((await db.obtener(p.id)).avisoSpa.estado, 'aceptado');
+  assert.equal(de(p.id), 1, 'un solo correo en total');
+});
+
+test('un incierto que luego recibe un rechazo sigue incierto: el primero pudo salir', async () => {
+  const p = await conResend('red', () => P.crearPedido(entrada()));
+  const desde = (await db.obtener(p.id)).avisoSpa.inciertoDesde;
+  const r = await conResend(422, () => admin({ accion: 'reenviar_aviso', id: p.id }));
+  assert.equal(r.d.pedido.aviso.estado, 'incierto');
+  assert.equal((await db.obtener(p.id)).avisoSpa.inciertoDesde, desde, 'el plazo no se reinicia');
+});
+
+test('no se reenvía: incierto de hace un día, pedido confirmado o cancelado, en curso, anterior al cambio, en línea o sin clave', async () => {
+  const con = async (x) => { const p = await P.crearPedido(entrada()); await db.modificar(p.id, (y) => { const z = { ...y, ...x }; if (x.avisoSpa === null) delete z.avisoSpa; return z; }); return p.id; };
+  const hace = (h) => new Date(Date.now() - h * 3600e3).toISOString(), fallo = { estado: 'fallido', intentos: 1, ultimoIntento: hace(0) };
+  const casos = [[{ avisoSpa: { estado: 'incierto', intentos: 1, ultimoIntento: hace(1), inciertoDesde: hace(25) } }, /podría llegar repetido/], [{ avisoSpa: fallo, estado: 'pagado' }, /ya está pagado/], [{ avisoSpa: fallo, estado: 'cancelado' }, /ya está cancelado/],
+    [{ avisoSpa: { estado: 'pendiente', intentos: 0, ultimoIntento: hace(0) } }, /enviando ahora/], [{ avisoSpa: null }, /anterior al registro/]];
+  for (const [x, motivo] of casos) {
+    const id = await con(x), antes = await db.obtener(id), n = sim.correo.enviados.length;
+    const r = await admin({ accion: 'reenviar_aviso', id });
+    assert.equal(r.status, 400); assert.match(r.d.error, motivo);
+    assert.deepEqual(await db.obtener(id), antes); assert.equal(sim.correo.enviados.length, n);
+  }
+  const id = await con({ avisoSpa: fallo });
+  assert.equal((await admin({ accion: 'reenviar_aviso', id }, { 'x-clave': 'mala' })).status, 401);
+  // Fallido de hace días: seguro que no salió, se puede reenviar. Envío cortado a medias: se trata como incierto.
+  const viejo = await con({ avisoSpa: { ...fallo, ultimoIntento: hace(72) } });
+  assert.equal((await admin({ accion: 'reenviar_aviso', id: viejo })).status, 200);
+  const { situacionAviso } = await import('../api/_lib/aviso-sinpe.mjs');
+  assert.equal(situacionAviso({ estado: 'pendiente', metodo: 'sinpe', avisoSpa: { estado: 'pendiente', ultimoIntento: hace(0.1) } }).estado, 'incierto');
+});
+
+test('confirmar el pago mientras se reenvía el aviso: ambas cosas quedan bien guardadas', async () => {
+  const p = await conResend(422, () => P.crearPedido(entrada()));
+  await Promise.all([P.reenviarAviso(p.id), P.confirmarPago(p.id)]);
+  const g = await db.obtener(p.id);
+  assert.deepEqual([g.estado, g.avisoSpa.estado, g.correoTarjeta.estado], ['pagado', 'aceptado', 'enviado']);
 });
 
 test('enlace del aviso: cada entorno apunta a su propio panel', () => {

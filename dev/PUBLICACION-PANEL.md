@@ -8,6 +8,8 @@ No se publica con el sitio (`dev/`). Requiere la autorización expresa del propi
 
 ## Qué se guarda
 - En el pedido: `archivado` (`en`, `motivo`; solo mientras está archivado) y `historialArchivo` (máximo 20 entradas).
+- En cada pedido SINPE nuevo: `avisoSpa`, el resultado del correo de aviso al spa (aceptado por Resend, fallido o
+  incierto). Los pedidos anteriores no lo tienen y no se tocan. La versión `891cc97` lo ignora.
 - En Upstash: un índice nuevo, `cert:archivados` (fecha de archivado → número de pedido). El índice `cert:pedidos` sigue
   teniendo todos los pedidos; al volver un pedido a la lista solo se actualiza su posición.
 
