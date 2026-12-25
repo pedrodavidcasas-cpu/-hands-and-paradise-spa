@@ -36,7 +36,7 @@ async function hasta(expr, ms = 8000) { const fin = Date.now() + ms; let v; whil
 async function nuevoPedido({ pagado = false, destinatario = '' } = {}) {
   const { POST } = await import('../api/pagos/tarjeta-regalo.mjs');
   const r = await POST(new Request(`http://localhost:${PUERTO}/api/pagos/tarjeta-regalo`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '10.1.1.' + n++ }, body: JSON.stringify({
-    idioma: 'es', diseno: 'ocasion-especial', servicios: [{ id: 'relajante-80', cantidad: 1 }], para: 'Ana', de: 'Luis', mensaje: '',
+    idioma: 'es', condiciones: '2026-12', diseno: 'ocasion-especial', servicios: [{ id: 'relajante-80', cantidad: 1 }], para: 'Ana', de: 'Luis', mensaje: '',
     comprador: { nombre: 'Luis', correo: 'luis@example.com', telefono: '88888888' }, destinatario: { correo: destinatario }, claveIdempotencia: randomUUID() }) }));
   const d = await r.json();
   const p = await db.obtener(await db.claveLeer('cert:ref:' + d.ref));
@@ -329,7 +329,7 @@ test('panel (navegador): colores por estado; reembolso, disputa y revisión no s
   const revision = await nuevoPedido();
   await db.modificar(revision, (x) => ({ ...x, pago: { ...x.pago, estado: 'revision' } }));
   const { crearPedido } = await import('../api/_lib/pedidos.mjs');
-  const sinpe = (await crearPedido({ idioma: 'es', diseno: 'ocasion-especial', servicios: [{ id: 'relajante-80', cantidad: 1 }], para: 'Ana', de: 'Luis', mensaje: '',
+  const sinpe = (await crearPedido({ idioma: 'es', condiciones: '2026-12', diseno: 'ocasion-especial', servicios: [{ id: 'relajante-80', cantidad: 1 }], para: 'Ana', de: 'Luis', mensaje: '',
     comprador: { nombre: 'Luis', correo: 'luis@example.com', telefono: '88888888' }, destinatario: { correo: '' } })).id;
   // Pedido antiguo: sin `metodo`, como los SINPE de antes de ONVO.
   await db.modificar(sinpe, (x) => { const { metodo, ...resto } = x; return resto; });

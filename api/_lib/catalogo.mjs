@@ -57,6 +57,8 @@ export const POR_ID = Object.fromEntries(CATALOGO.map((s) => [s.id, s]));
 export const MAX_SERVICIOS = 3; // en la tarjeta solo cabe una línea de servicios
 // Condiciones con las que se vende HOY. Se guardan en cada pedido al crearlo, así que cambiarlas aquí nunca
 // afecta a los pedidos ni a los certificados anteriores.
+// AL CAMBIARLAS: nueva «version» aquí y en data-condiciones de las dos páginas de tarjetas (ES/EN). Quien tenga
+// abierta una página con otra versión no puede comprar hasta recargarla y ver las condiciones vigentes.
 export const VIGENCIA_MESES = 3;
 export const CONDICIONES = { version: '2026-12', vigenciaMeses: VIGENCIA_MESES, unaVisita: true };
 // Pedidos creados antes de que se guardaran las condiciones: 6 meses y sin la regla de una sola visita.

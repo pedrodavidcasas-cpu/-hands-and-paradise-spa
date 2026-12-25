@@ -13,7 +13,7 @@ before(async () => {
   admin = (await import('../api/certificados/admin.mjs')).POST; pedido = (await import('../api/certificados/pedido.mjs')).POST;
 });
 after(() => sim.restaurar());
-const entrada = (c = 'cliente@example.org') => ({ idioma: 'es', diseno: 'ocasion-especial', servicios: [{ id: 'relajante-50', cantidad: 1 }], para: 'Ana', de: 'Luis', mensaje: '', comprador: { nombre: 'Luis', correo: c, telefono: '88888888' }, destinatario: { correo: 'regalo@example.org' } });
+const entrada = (c = 'cliente@example.org') => ({ idioma: 'es', condiciones: '2026-12', diseno: 'ocasion-especial', servicios: [{ id: 'relajante-50', cantidad: 1 }], para: 'Ana', de: 'Luis', mensaje: '', comprador: { nombre: 'Luis', correo: c, telefono: '88888888' }, destinatario: { correo: 'regalo@example.org' } });
 const post = async (ruta, b) => { const r = await ruta(new Request('https://x-abc.vercel.app/api/x', { method: 'POST', headers: { 'content-type': 'application/json', 'x-clave': 'clave-de-prueba-123' }, body: JSON.stringify(b) })); return { status: r.status, d: await r.json() }; };
 
 test('SINPE en Preview: pedido T…, sin número real, código PRUEBA-…, correos solo al buzón de pruebas y sin canje', async () => {

@@ -195,7 +195,7 @@ test('compra con sugerencia y mayor duración: el servidor recibe solo identific
 
 test('servidor: ignora precios enviados, rechaza servicios inventados y no acepta más de los permitidos', { skip: omitir }, async () => {
   const pedir = async (servicios) => { const r = await fetchReal(BASE + '/api/certificados/pedido', { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '10.9.9.' + Math.floor(Math.random() * 250) },
-    body: JSON.stringify({ idioma: 'es', diseno: 'dia-de-la-madre', servicios, total: 1, para: 'Ana', de: 'Luis', mensaje: '', comprador: { nombre: 'Luis', correo: 'luis@example.com', telefono: '88888888' }, destinatario: {} }) }); return [r.status, await r.json()]; };
+    body: JSON.stringify({ idioma: 'es', condiciones: '2026-12', diseno: 'dia-de-la-madre', servicios, total: 1, para: 'Ana', de: 'Luis', mensaje: '', comprador: { nombre: 'Luis', correo: 'luis@example.com', telefono: '88888888' }, destinatario: {} }) }); return [r.status, await r.json()]; };
   const [e1, d1] = await pedir([{ id: 'relajante-80', cantidad: 1, precio: 1 }, { id: 'reflexologia-25', cantidad: 1, precio: -5000 }]);
   assert.deepEqual([e1, d1.total], [200, await precio('relajante-80', 'reflexologia-25')]);
   const n0 = pedidos();

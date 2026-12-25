@@ -314,6 +314,7 @@ $('form').addEventListener('submit', async (e) => {
     comprador: { nombre: $('c-nombre').value, correo: $('c-correo').value, telefono: $('c-tel').value },
     destinatario: { correo: $('d-correo').value },
     web: $('web').value,
+    condiciones: $('condiciones').dataset.condiciones, // la versión que la persona tiene a la vista
   };
   const conMetodo = metodo();
   $('enviar').disabled = true;

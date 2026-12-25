@@ -55,12 +55,14 @@ export const AVISO_SIN_VERIFICAR = 'No pudimos verificar el pago con ONVO en est
 
 const ERR = {
   es: {
+    condiciones: 'Actualizamos las condiciones de las tarjetas de regalo. Recarga la página y revísalas antes de pagar. No se registró ningún pedido ni se hizo ningún cobro.',
     bot: 'No se pudo procesar el pedido.', diseno: 'Elige un diseño.', para: 'Escribe para quién es la tarjeta.', de: 'Escribe de parte de quién es.',
     servicio: 'Elige al menos un servicio.', max: (n) => `Puedes elegir hasta ${n} servicios distintos por tarjeta.`, nombre: 'Escribe tu nombre.',
     correo: 'Revisa tu correo electrónico.', tel: 'Revisa tu número de WhatsApp.', destino: 'Revisa el correo de la persona que recibe el regalo.',
     mensaje: 'El mensaje es muy largo para este diseño. Acórtalo un poco.', cabe: 'El texto no cabe en la tarjeta. Acorta los nombres o elige menos servicios.',
   },
   en: {
+    condiciones: 'We have updated the gift card terms. Please reload the page and review them before paying. No order was placed and nothing was charged.',
     bot: 'The order could not be processed.', diseno: 'Choose a design.', para: 'Enter who the gift card is for.', de: 'Enter who it is from.',
     servicio: 'Choose at least one service.', max: (n) => `You can choose up to ${n} different services per card.`, nombre: 'Enter your name.',
     correo: 'Please check your email address.', tel: 'Please check your WhatsApp number.', destino: 'Please check the recipient’s email address.',
@@ -75,6 +77,9 @@ export async function crearPedido(entrada, opciones = {}) {
   const idioma = entrada.idioma === 'en' ? 'en' : 'es';
   const E = ERR[idioma];
   if (entrada.web) throw new ErrorPedido(E.bot); // trampa para bots
+  // La página dice qué condiciones está mostrando. Si no son las vigentes (o es una página anterior, que no lo
+  // decía), no se crea nada. Los pedidos que ya existen no pasan por aquí: se pagan con sus condiciones.
+  if (entrada.condiciones !== CONDICIONES.version) throw new ErrorPedido(E.condiciones);
 
   const diseno = disenoPorId(entrada.diseno);
   if (!diseno || !disenosDisponibles(idioma).some((d) => d.id === diseno.id)) throw new ErrorPedido(E.diseno);

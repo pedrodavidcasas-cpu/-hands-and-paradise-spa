@@ -21,7 +21,7 @@ before(async () => {
 after(() => { sim.restaurar(); rmSync(dir, { recursive: true, force: true }); });
 
 const leer = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
-const entrada = (servicios, extra = {}) => ({ idioma: 'es', diseno: 'dia-de-la-madre', servicios: servicios.map((id) => ({ id, cantidad: 1, precio: 1 })), para: 'Ana', de: 'Luis', mensaje: 'Feliz día',
+const entrada = (servicios, extra = {}) => ({ idioma: 'es', condiciones: '2026-12', diseno: 'dia-de-la-madre', servicios: servicios.map((id) => ({ id, cantidad: 1, precio: 1 })), para: 'Ana', de: 'Luis', mensaje: 'Feliz día',
   comprador: { nombre: 'Luis Prueba', correo: 'luis@example.com', telefono: '88888888' }, destinatario: { correo: 'ana@example.com' }, ...extra });
 const masMeses = (iso, m) => { const d = new Date(iso); d.setUTCMonth(d.getUTCMonth() + m); return d.toISOString().slice(0, 10); };
 

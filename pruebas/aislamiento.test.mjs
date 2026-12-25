@@ -20,7 +20,7 @@ const pedir = async (ruta, metodo, cuerpo, { query = '', cab = {} } = {}) => {
   const r = await rutas[ruta][metodo](new Request('https://x-abc.vercel.app/api/x' + query, { method: metodo, headers: { 'x-clave': 'clave-de-prueba-123', ...cab }, body: cuerpo && (typeof cuerpo === 'string' ? cuerpo : JSON.stringify(cuerpo)) }));
   return { status: r.status, d: await r.json() };
 };
-const compra = { idioma: 'es', diseno: 'ocasion-especial', servicios: [{ id: 'relajante-80', cantidad: 1 }], para: 'Ana', de: 'Luis', comprador: { nombre: 'Luis', correo: 'l@example.com', telefono: '88888888' }, claveIdempotencia: 'a'.repeat(20) };
+const compra = { idioma: 'es', condiciones: '2026-12', diseno: 'ocasion-especial', servicios: [{ id: 'relajante-80', cantidad: 1 }], para: 'Ana', de: 'Luis', comprador: { nombre: 'Luis', correo: 'l@example.com', telefono: '88888888' }, claveIdempotencia: 'a'.repeat(20) };
 
 test('todas las lecturas y escrituras de certificados responden 503 y no salen a Internet', async () => {
   const casos = [

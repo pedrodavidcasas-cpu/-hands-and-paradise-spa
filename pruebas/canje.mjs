@@ -46,7 +46,7 @@ export function suiteCanje({ almacen }) {
     return r.d;
   };
   async function comprar({ avisado = true } = {}) {
-    const { d } = await enviar('pagar', { idioma: 'es', diseno: 'ocasion-especial', servicios: [{ id: 'relajante-80', cantidad: 1 }], para: 'Ana', de: 'Luis', mensaje: '',
+    const { d } = await enviar('pagar', { idioma: 'es', condiciones: '2026-12', diseno: 'ocasion-especial', servicios: [{ id: 'relajante-80', cantidad: 1 }], para: 'Ana', de: 'Luis', mensaje: '',
       comprador: { nombre: 'Luis', correo: 'luis@example.com', telefono: '88888888' }, destinatario: {}, claveIdempotencia: randomUUID() });
     const id = await db.claveLeer('cert:ref:' + d.ref);
     const s = (await db.obtener(id)).pago.intentos.at(-1).sesionId;
@@ -201,7 +201,7 @@ export function suiteCanje({ almacen }) {
   });
 
   test('ONVO caído no afecta a los certificados pagados por SINPE', async () => {
-    const p = await pedidos.crearPedido({ idioma: 'es', diseno: 'ocasion-especial', servicios: [{ id: 'relajante-80', cantidad: 1 }], para: 'Ana', de: 'Luis', comprador: { nombre: 'Luis', correo: 'l@example.com', telefono: '88888888' } });
+    const p = await pedidos.crearPedido({ idioma: 'es', condiciones: '2026-12', diseno: 'ocasion-especial', servicios: [{ id: 'relajante-80', cantidad: 1 }], para: 'Ana', de: 'Luis', comprador: { nombre: 'Luis', correo: 'l@example.com', telefono: '88888888' } });
     const { codigo } = await pedidos.confirmarPago(p.id);
     await sinOnvo(async () => {
       const c = await enviar('panel', { accion: 'consultar', codigo });
@@ -412,7 +412,7 @@ export function suiteCanje({ almacen }) {
   });
 
   test('SINPE no cambia: se canjea sin llamar a ONVO y sin reglas de reembolso', async () => {
-    const p = await pedidos.crearPedido({ idioma: 'es', diseno: 'ocasion-especial', servicios: [{ id: 'relajante-80', cantidad: 1 }], para: 'Ana', de: 'Luis', comprador: { nombre: 'Luis', correo: 'l@example.com', telefono: '88888888' } });
+    const p = await pedidos.crearPedido({ idioma: 'es', condiciones: '2026-12', diseno: 'ocasion-especial', servicios: [{ id: 'relajante-80', cantidad: 1 }], para: 'Ana', de: 'Luis', comprador: { nombre: 'Luis', correo: 'l@example.com', telefono: '88888888' } });
     const { codigo } = await pedidos.confirmarPago(p.id);
     await db.modificar(p.id, ({ metodo, ...x }) => x); // como los pedidos anteriores a ONVO
     const antes = sim.onvo.llamadas;

@@ -51,7 +51,7 @@ export function suite({ almacen }) {
   // ---------- ayudantes ----------
   const ip = () => '10.' + [0, 0, 0].map(() => Math.floor(Math.random() * 250)).join('.');
   const entrada = (extra = {}) => ({
-    idioma: 'es', diseno: 'ocasion-especial',
+    idioma: 'es', condiciones: '2026-12', diseno: 'ocasion-especial',
     servicios: [{ id: 'relajante-80', cantidad: 1 }, { id: 'limpieza', cantidad: 1 }], // ₡39.500 + ₡25.000
     para: 'Ana', de: 'Luis', mensaje: 'Feliz día',
     comprador: { nombre: 'Luis Prueba', correo: 'luis@example.com', telefono: '88888888' },
