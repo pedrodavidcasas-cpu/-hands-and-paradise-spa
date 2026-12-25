@@ -12,7 +12,8 @@ import { generarPdf, medidor } from './pdf.mjs';
 import * as db from './almacen.mjs';
 import { enviarCorreo, esc } from './correo.mjs';
 import { validez } from './pagos/validez.mjs';
-import { enPruebas } from './entorno.mjs';
+import { log } from './pagos/registro.mjs';
+import { enPruebas, urlSitio } from './entorno.mjs';
 import { motivoNoArchivable, marcarArchivado, quitarArchivado } from './archivo.mjs';
 
 const LETRAS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // sin 0/O, 1/I/L
@@ -163,11 +164,28 @@ export async function crearPedido(entrada, opciones = {}) {
   if (esDePrueba(pedido)) { await avisosDePrueba(pedido); return pedido; }
   const avisos = await Promise.allSettled([
     enviarCorreo({ para: comprador.correo, asunto: T.asuntoInstrucciones(pedido), html: correoInstrucciones(pedido), responderA: SPA.correo }),
-    enviarCorreo({ para: SPA.correo, asunto: `Nuevo pedido de tarjeta de regalo ${pedido.id} · ${colones(total)}${idioma === 'en' ? ' (inglés)' : ''}`, html: correoAvisoSpa(pedido), responderA: comprador.correo }),
+    avisarSpa({ para: SPA.correo, asunto: asuntoAvisoSpa(pedido), html: correoAvisoSpa(pedido), responderA: comprador.correo, idempotencia: `aviso-sinpe-${pedido.id}` }),
   ]);
-  avisos.filter((a) => a.status === 'rejected').forEach((a) => console.error('Correo no enviado:', a.reason));
+  anotarAvisos(pedido, avisos);
 
   return pedido;
+}
+
+// Aviso al spa de un pedido SINPE. Si Resend falla un momento, se intenta una vez más con la MISMA clave de
+// idempotencia: si el primero sí había salido, Resend no lo repite.
+async function avisarSpa(correo) {
+  try { return await enviarCorreo(correo); } catch (e) {
+    if (!(e.estado >= 500 || e.estado === 429)) throw e;
+    await new Promise((r) => setTimeout(r, 600));
+    return enviarCorreo(correo);
+  }
+}
+const asuntoAvisoSpa = (p) => `🔔 Nuevo pedido SINPE pendiente de verificación · ${p.id}`;
+// Resultado de los dos correos en los registros de Vercel, sin datos del cliente. El pedido queda pendiente siempre.
+function anotarAvisos(p, [cliente, spa]) {
+  const r = (x) => (x.status === 'fulfilled' ? 'enviado' : 'fallido');
+  const fallo = [cliente, spa].some((x) => x.status === 'rejected');
+  log('avisos_pedido_sinpe', { pedido: p.id, instruccionesCliente: r(cliente), avisoSpa: r(spa), ...(fallo ? { error: [cliente, spa].map((x) => x.reason?.message).filter(Boolean).join(' | ').replace(/\S+@\S+/g, '(correo)').slice(0, 300) } : {}) });
 }
 
 const importeValido = (n) => Number.isSafeInteger(n) && n > 0;
@@ -176,15 +194,15 @@ const importeValido = (n) => Number.isSafeInteger(n) && n > 0;
 async function avisosDePrueba(p) {
   const destinos = destinosPrueba();
   if (!destinos.principal) return;
-  const enviar = (correo, asunto, html, redirigir) => {
+  const enviar = (correo, asunto, html, redirigir, idempotencia) => {
     const d = redirigir ? { para: destinos.principal, redirigido: true } : dirigirPrueba(correo, destinos);
-    return enviarCorreo({ para: d.para, asunto: '[PRUEBA - NO VÁLIDA] ' + asunto, html: html.replace('<!--contenido-->', franjaPrueba(correo, d.redirigido, origenPrueba(p))), responderA: destinos.principal });
+    return enviarCorreo({ para: d.para, asunto: '[PRUEBA - NO VÁLIDA] ' + asunto, html: html.replace('<!--contenido-->', franjaPrueba(correo, d.redirigido, origenPrueba(p))), responderA: destinos.principal, idempotencia });
   };
   const r = await Promise.allSettled([
     enviar(p.comprador.correo, TEXTOS[p.idioma].asuntoInstrucciones(p), correoInstrucciones(p)),
-    enviar(SPA.correo, `Nuevo pedido de tarjeta de regalo ${p.id} · ${colones(p.total)}`, correoAvisoSpa(p), true),
+    enviar(SPA.correo, asuntoAvisoSpa(p), correoAvisoSpa(p), true, `aviso-sinpe-${p.id}`),
   ]);
-  r.filter((a) => a.status === 'rejected').forEach((a) => console.error('Correo de prueba no enviado:', a.reason));
+  anotarAvisos(p, r);
 }
 
 // Meses de validez de ESTE pedido: los que tenía al comprarse. Los anteriores no los guardaban y eran 6.
@@ -480,9 +498,16 @@ ${fila(T.filas[0], monto(p.total, p.idioma), true)}${fila(T.filas[1], datosSinpe
 }
 
 function correoAvisoSpa(p) {
-  return marco(`<h2 style="margin:0 0 8px;font:600 20px Georgia,serif">Nuevo pedido ${p.id}</h2>
-<p><b>${colones(p.total)}</b> por SINPE Móvil. Cuando llegue el pago, confírmalo en el panel de tarjetas de regalo para que se envíe la tarjeta.</p>
-<ul style="padding-left:18px">${listaServicios(p, 'nombreEs', 'es')}</ul>
+  const fila = (k, v) => `<tr><td style="padding:8px 14px;vertical-align:top">${k}</td><td style="padding:8px 14px;font-weight:bold">${v}</td></tr>`;
+  const cuando = new Date(p.creado).toLocaleString('es-CR', { timeZone: 'America/Costa_Rica', dateStyle: 'long', timeStyle: 'short' });
+  return marco(`<h2 style="margin:0 0 8px;font:600 20px Georgia,serif">Nuevo pedido SINPE ${p.id}</h2>
+<p>Se ha registrado una solicitud de compra mediante SINPE Móvil. <b>Comprueba que el dinero haya sido recibido antes de confirmar el pedido.</b></p>
+<table style="width:100%;border-collapse:collapse;background:#fbf7ea;border-radius:10px;margin:12px 0">
+${fila('Número de pedido', p.id)}${fila('Comprador', esc(p.comprador.nombre))}${fila('Importe', colones(p.total))}${fila('Fecha y hora', esc(cuando))}${fila('Estado', 'Pendiente de verificación')}
+</table>
+<p style="margin-bottom:4px"><b>Servicios</b></p>
+<ul style="padding-left:18px;margin-top:0">${listaServicios(p, 'nombreEs', 'es')}</ul>
+<p style="text-align:center;margin:20px 0"><a href="${urlSitio()}/tarjetas-de-regalo/panel/#pedido=${p.id}" style="display:inline-block;background:#cfa03f;color:#0b0b0a;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:999px">Revisar pedido en el panel</a></p>
 <p>Para: <b>${esc(p.para)}</b><br>De: <b>${esc(p.de)}</b><br>Diseño: ${esc(disenoPorId(p.diseno)?.nombre)}${p.idioma === 'en' ? ' (tarjeta en inglés)' : ''}</p>
 <p>Comprador: ${esc(p.comprador.nombre)} · ${esc(p.comprador.correo)} · WhatsApp ${esc(p.comprador.telefono)}${p.destinatario.correo ? `<br>Enviar la tarjeta a: ${esc(p.destinatario.correo)}` : ''}</p>`);
 }
