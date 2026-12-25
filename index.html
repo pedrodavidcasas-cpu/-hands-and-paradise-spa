@@ -251,6 +251,25 @@
     #regalos .btn-primary { width: auto; padding: 12px 22px; font-size: 12px; }
   }
   @media (prefers-reduced-motion: reduce) { .regalo-abanico img { transition: none; } }
+  /* Selector de idioma: siempre visible junto al menú, con el idioma actual resaltado */
+  .hp-idioma { display: flex; flex-shrink: 0; border: 1px solid rgba(220,184,95,.6); border-radius: 999px; overflow: hidden; font-size: 14px; font-weight: 600; letter-spacing: .06em; }
+  .hp-idioma > * { display: grid; place-items: center; min-width: 42px; min-height: 42px; padding: 0 6px; }
+  .hp-idioma [aria-current] { background: #dcb85f; color: #0b0b0a; }
+  .hp-idioma a { color: #f4e9c9; }
+  .hp-idioma a:hover { background: rgba(207,160,63,.18); }
+  .hp-idioma a:focus-visible { outline: 2px solid #f4e9c9; outline-offset: -4px; border-radius: 999px; }
+  header a.flex[href="#inicio"] { margin-right: 10px; }
+  @media (max-width: 389px) { header a.flex[href="#inicio"] { gap: .5rem; } header a.flex[href="#inicio"] .font-display { font-size: 16px; line-height: 1.3; } }
+  /* Computadoras medianas: menú más compacto para que nada se toque */
+  @media (min-width: 1024px) { header .h-18 { column-gap: 14px; } }
+  @media (min-width: 1024px) and (max-width: 1439px) {
+    header nav:not(.hp-idioma) { gap: 1.15rem; letter-spacing: .04em; font-size: 13px; }
+    header button.btn-primary { padding-left: 1.1rem; padding-right: 1.1rem; white-space: nowrap; }
+  }
+  @media (min-width: 1024px) and (max-width: 1199px) {
+    header nav:not(.hp-idioma) { gap: .85rem; letter-spacing: 0; font-size: 12.5px; }
+    header button.btn-primary { font-size: 12px; letter-spacing: .02em; }
+  }
 </style>
 </head>
 <body class="antialiased texture">
@@ -276,7 +295,7 @@
     </nav>
 
     <div class="flex items-center gap-3 sm:gap-5">
-    <a href="/en/" hreflang="en" lang="en" title="View this page in English" class="focus-gold text-xs font-semibold uppercase tracking-widest text-gold-200 hover:text-gold-100 border border-gold-400/40 hover:border-gold-300 rounded-full px-3 py-1.5 transition">EN</a>
+    <nav class="hp-idioma" aria-label="Idioma"><span aria-current="true"><abbr title="Español" style="text-decoration:none">ES</abbr></span><a id="cambiarIdioma" href="/en/" hreflang="en" lang="en" aria-label="EN: view this page in English">EN</a></nav>
     <button onclick="abrirReserva()" class="hidden lg:inline-flex btn-primary font-semibold text-sm uppercase tracking-wider px-6 py-2.5 rounded-full transition focus-gold">
       Reservar Cita
     </button>
@@ -1026,7 +1045,14 @@
     });
   });
 
-  let focoPrevio = null;
+  // Cambiar de idioma en la misma sección que se está viendo
+const enlaceIdioma = document.getElementById('cambiarIdioma');
+enlaceIdioma.addEventListener('click', () => {
+  const actual = [...document.querySelectorAll('main > section[id]')].filter(s => s.getBoundingClientRect().top <= innerHeight / 2).pop();
+  enlaceIdioma.hash = actual && actual.id !== 'inicio' ? actual.id : '';
+});
+
+let focoPrevio = null;
 
   function abrirReserva() {
     const modal = document.getElementById('reserva-modal');
