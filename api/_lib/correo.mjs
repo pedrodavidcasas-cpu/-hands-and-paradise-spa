@@ -19,7 +19,7 @@ const carpeta = process.env.CERT_DATOS_DIR
 // concurrent_idempotent_requests. Pasadas 24 h la clave se olvida y se enviaría de nuevo.
 export async function enviarCorreo({ para, asunto, html, adjuntos = [], responderA, idempotencia }) {
   // Fuera de producción nunca sale un correo hacia alguien que no sea un buzón de pruebas.
-  if (enPruebas() && !buzonesDePrueba().has(String(para || '').trim().toLowerCase())) throw new Error('Correo bloqueado: en el entorno de pruebas solo se envía a los buzones de pruebas.');
+  if (enPruebas() && !buzonesDePrueba().has(String(para || '').trim().toLowerCase())) throw Object.assign(new Error('Correo bloqueado: en el entorno de pruebas solo se envía a los buzones de pruebas.'), { bloqueado: true });
   if (MODO_CORREO === 'resend') {
     const r = await fetch('https://api.resend.com/emails', {
       method: 'POST',
@@ -48,7 +48,7 @@ export async function enviarCorreo({ para, asunto, html, adjuntos = [], responde
       e.codigo = nombre; // p. ej. concurrent_idempotent_requests, invalid_idempotent_request
       throw e;
     }
-    return;
+    return { aceptado: true, id: (await r.json().catch(() => null))?.id || null }; // aceptado por Resend, no «entregado»
   }
   await mkdir(carpeta, { recursive: true });
   const sello = new Date().toISOString().replace(/[:.]/g, '-');
@@ -59,6 +59,7 @@ export async function enviarCorreo({ para, asunto, html, adjuntos = [], responde
     `Adjuntos: ${adjuntos.map((a) => `<a href="${base}_${esc(a.nombre)}">${esc(a.nombre)}</a>`).join(', ') || 'ninguno'}</div>`;
   await writeFile(new URL(base + '.html', carpeta), cabecera + html);
   for (const a of adjuntos) await writeFile(new URL(base + '_' + a.nombre, carpeta), a.contenido);
+  return { aceptado: false, id: null };
 }
 
 // Convierte el HTML del correo en texto legible (saltos de línea en bloques, enlaces como "texto (url)").

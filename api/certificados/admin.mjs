@@ -2,9 +2,9 @@
 // GET  /api/certificados/admin              → lista de pedidos
 // GET  /api/certificados/admin?pdf=<id>     → PDF de un pedido pagado (para ver o reimprimir)
 // POST /api/certificados/admin {accion, id|codigo}
-//      accion: confirmar | cancelar | reenviar | archivar | restaurar | archivados | canjear | consultar | conciliar | autorizar_canje | reprocesar_evento
+//      accion: confirmar | cancelar | reenviar | reenviar_aviso | archivar | restaurar | archivados | canjear | consultar | conciliar | autorizar_canje | reprocesar_evento
 import { listarActivos, listarArchivados, modificar, obtener, claveCrear, claveBorrar } from '../_lib/almacen.mjs';
-import { confirmarPago, cancelar, archivar, restaurar, autorizarCanje, enviarTarjeta, datosTarjeta, ErrorPedido, ErrorVerificacion } from '../_lib/pedidos.mjs';
+import { confirmarPago, cancelar, archivar, restaurar, reenviarAviso, autorizarCanje, enviarTarjeta, datosTarjeta, ErrorPedido, ErrorVerificacion } from '../_lib/pedidos.mjs';
 import { generarPdf } from '../_lib/pdf.mjs';
 import { json, leerJson, verificarClave, respuestaAlmacen } from '../_lib/http.mjs';
 import { MODO_ALMACEN, NOMBRE_ALMACEN, ALMACEN_PREVIEW } from '../_lib/almacen.mjs';
@@ -12,6 +12,7 @@ import { MODO_CORREO } from '../_lib/correo.mjs';
 import { ErrorOnvo } from '../_lib/pagos/onvo.mjs';
 import { indicadorPago, indicadorTarjeta } from '../_lib/pagos/indicador.mjs';
 import { validez, movimientos } from '../_lib/pagos/validez.mjs';
+import { situacionAviso } from '../_lib/aviso-sinpe.mjs';
 import { motivoNoArchivable, avisoArchivo, filtroArchivados } from '../_lib/archivo.mjs';
 import { conciliarPedido, canjearVerificado, consultarCodigo, certificadoRetenido, estadoVisible, motivoSinConsulta, ultimoRechazo, alertas, listarEventos, reprocesarEvento, configuracion } from '../_lib/pagos-tarjetas.mjs';
 
@@ -22,7 +23,7 @@ const vista = (p) => {
   const estadoPago = estadoVisible(q);
   const { reembolsado, monto } = movimientos(q);
   const aviso = avisoArchivo(q);
-  return { ...q, sinConsulta: motivoSinConsulta(q), reembolso: reembolsado ? { reembolsado, monto } : null, estadoPago, alertas: [...(aviso?.alerta ? [aviso.texto] : []), ...alertas(q)], notaArchivo: aviso && !aviso.alerta ? aviso.texto : null, noArchivable: motivoNoArchivable(q), indicadorPago: indicadorPago(q, estadoPago), indicadorTarjeta: indicadorTarjeta(q), validez: validez(q) };
+  return { ...q, sinConsulta: motivoSinConsulta(q), reembolso: reembolsado ? { reembolsado, monto } : null, estadoPago, alertas: [...(aviso?.alerta ? [aviso.texto] : []), ...alertas(q)], notaArchivo: aviso && !aviso.alerta ? aviso.texto : null, noArchivable: motivoNoArchivable(q), aviso: situacionAviso(q), indicadorPago: indicadorPago(q, estadoPago), indicadorTarjeta: indicadorTarjeta(q), validez: validez(q) };
 };
 
 // Archivados: consulta aparte, solo cuando alguien abre la pestaña. Cada petición revisa como mucho MAX_REVISAR
@@ -120,6 +121,7 @@ export async function POST(req) {
         return json({ pedido: vista(await obtener(b.id)) }); // releído: incluye el resultado del correo
       }
       case 'cancelar': return json({ pedido: vista(await conBloqueo(b.id, () => cancelar(b.id))) });
+      case 'reenviar_aviso': return json({ pedido: vista(await conBloqueo(b.id, () => reenviarAviso(b.id))) });
       case 'archivar': return json({ pedido: vista(await conBloqueo(b.id, () => archivar(b.id))) });
       case 'restaurar': return json({ pedido: vista(await conBloqueo(b.id, () => restaurar(b.id))) });
       case 'archivados': return json(await buscarArchivados(b));

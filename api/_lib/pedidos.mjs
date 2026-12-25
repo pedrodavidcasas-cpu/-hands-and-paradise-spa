@@ -13,6 +13,7 @@ import * as db from './almacen.mjs';
 import { enviarCorreo, esc } from './correo.mjs';
 import { validez } from './pagos/validez.mjs';
 import { log } from './pagos/registro.mjs';
+import { esIncierto, motivoError, situacionAviso, motivoNoReenviable } from './aviso-sinpe.mjs';
 import { enPruebas, urlSitio } from './entorno.mjs';
 import { motivoNoArchivable, marcarArchivado, quitarArchivado } from './archivo.mjs';
 
@@ -143,6 +144,7 @@ export async function crearPedido(entrada, opciones = {}) {
     condiciones: { ...CONDICIONES }, // las que vio al comprar: valen para siempre en este pedido
   };
   if (metodo === 'sinpe' && enPruebas()) datos.modo = 'test';
+  if (metodo === 'sinpe') datos.avisoSpa = { estado: 'pendiente', intentos: 0, ultimoIntento: datos.creado };
   if (metodo === 'tarjeta') {
     datos.modo = opciones.modo === 'live' ? 'live' : 'test';
     // Referencia pública (no adivinable) para que el cliente consulte el estado de SU pago.
@@ -161,48 +163,68 @@ export async function crearPedido(entrada, opciones = {}) {
 
   // Avisos (si fallan, el pedido igual queda creado).
   const T = TEXTOS[idioma];
-  if (esDePrueba(pedido)) { await avisosDePrueba(pedido); return pedido; }
-  const avisos = await Promise.allSettled([
-    enviarCorreo({ para: comprador.correo, asunto: T.asuntoInstrucciones(pedido), html: correoInstrucciones(pedido), responderA: SPA.correo }),
-    avisarSpa({ para: SPA.correo, asunto: asuntoAvisoSpa(pedido), html: correoAvisoSpa(pedido), responderA: comprador.correo, idempotencia: `aviso-sinpe-${pedido.id}` }),
+  const [cliente] = await Promise.allSettled([
+    esDePrueba(pedido) ? instruccionesDePrueba(pedido)
+      : enviarCorreo({ para: comprador.correo, asunto: T.asuntoInstrucciones(pedido), html: correoInstrucciones(pedido), responderA: SPA.correo }),
+    enviarAviso(pedido),
   ]);
-  anotarAvisos(pedido, avisos);
+  if (cliente.status === 'rejected') log('instrucciones_sinpe_fallidas', { pedido: pedido.id, error: motivoError(cliente.reason) });
 
   return pedido;
 }
 
-// Aviso al spa de un pedido SINPE. Si Resend falla un momento, se intenta una vez más con la MISMA clave de
-// idempotencia: si el primero sí había salido, Resend no lo repite.
-async function avisarSpa(correo) {
-  try { return await enviarCorreo(correo); } catch (e) {
-    if (!(e.estado >= 500 || e.estado === 429)) throw e;
-    await new Promise((r) => setTimeout(r, 600));
-    return enviarCorreo(correo);
-  }
-}
 const asuntoAvisoSpa = (p) => `🔔 Nuevo pedido SINPE pendiente de verificación · ${p.id}`;
-// Resultado de los dos correos en los registros de Vercel, sin datos del cliente. El pedido queda pendiente siempre.
-function anotarAvisos(p, [cliente, spa]) {
-  const r = (x) => (x.status === 'fulfilled' ? 'enviado' : 'fallido');
-  const fallo = [cliente, spa].some((x) => x.status === 'rejected');
-  log('avisos_pedido_sinpe', { pedido: p.id, instruccionesCliente: r(cliente), avisoSpa: r(spa), ...(fallo ? { error: [cliente, spa].map((x) => x.reason?.message).filter(Boolean).join(' | ').replace(/\S+@\S+/g, '(correo)').slice(0, 300) } : {}) });
+
+// Aviso al spa de un pedido SINPE: lo envía y guarda el resultado en el pedido (solo toca `avisoSpa`).
+// Siempre la MISMA clave de idempotencia y el mismo contenido, también al reenviar: si uno anterior sí había
+// salido, Resend responde con el original y no manda otro. Si Resend falla un momento, se intenta una vez más.
+async function enviarAviso(p) {
+  const previo = situacionAviso(p);
+  let dudoso = previo.estado === 'incierto';
+  let r = { estado: 'omitido_prueba', idResend: null, error: null };
+  const correo = correoParaSpa(p);
+  for (let i = 0; correo && i < 2; i++) {
+    try {
+      const e = await enviarCorreo(correo);
+      r = { estado: e.aceptado ? 'aceptado' : 'omitido_prueba', idResend: e.id, error: null };
+      break;
+    } catch (e) {
+      dudoso ||= esIncierto(e); // un rechazo posterior no aclara si salió el intento dudoso
+      r = { estado: dudoso ? 'incierto' : 'fallido', idResend: null, error: motivoError(e) };
+      if (i || !(e.estado >= 500 || e.estado === 429)) break;
+      await new Promise((ok) => setTimeout(ok, 600));
+    }
+  }
+  log('aviso_sinpe', { pedido: p.id, estado: r.estado, ...(r.error ? { error: r.error } : {}) });
+  const ahora = new Date().toISOString();
+  // Si no se pudiera guardar, el pedido sigue igual y el aviso queda «pendiente» → incierto a los 2 minutos.
+  return db.modificar(p.id, (x) => (x.avisoSpa ? { ...x, avisoSpa: { ...r, intentos: (x.avisoSpa.intentos || 0) + 1, ultimoIntento: ahora, ...(r.estado === 'incierto' ? { inciertoDesde: x.avisoSpa.inciertoDesde || x.avisoSpa.ultimoIntento } : {}) } } : null))
+    .catch((e) => { log('aviso_sinpe_sin_guardar', { pedido: p.id, error: e.message }); return null; });
+}
+
+// Botón del panel: repite SOLO el aviso interno. No confirma, no emite, no crea pedidos ni escribe al cliente.
+export async function reenviarAviso(id) {
+  const p = await db.obtener(id);
+  if (!p) throw new ErrorPedido('Ese pedido no existe.');
+  const motivo = motivoNoReenviable(p);
+  if (motivo) throw new ErrorPedido(`No se reenvía el aviso: ${motivo}.`);
+  return (await enviarAviso(p)) || db.obtener(id);
 }
 
 const importeValido = (n) => Number.isSafeInteger(n) && n > 0;
 
-// Pedido SINPE de prueba: los mismos dos correos, pero solo a los buzones de pruebas (o a nadie, si faltan).
-async function avisosDePrueba(p) {
+// Fuera de producción los dos correos van solo a los buzones de pruebas (o a nadie, si faltan).
+const correoDePrueba = (p, original, d, principal, resto) => ({ ...resto, para: d.para, asunto: '[PRUEBA - NO VÁLIDA] ' + resto.asunto, html: resto.html.replace('<!--contenido-->', franjaPrueba(original, d.redirigido, origenPrueba(p))), responderA: principal });
+async function instruccionesDePrueba(p) {
   const destinos = destinosPrueba();
   if (!destinos.principal) return;
-  const enviar = (correo, asunto, html, redirigir, idempotencia) => {
-    const d = redirigir ? { para: destinos.principal, redirigido: true } : dirigirPrueba(correo, destinos);
-    return enviarCorreo({ para: d.para, asunto: '[PRUEBA - NO VÁLIDA] ' + asunto, html: html.replace('<!--contenido-->', franjaPrueba(correo, d.redirigido, origenPrueba(p))), responderA: destinos.principal, idempotencia });
-  };
-  const r = await Promise.allSettled([
-    enviar(p.comprador.correo, TEXTOS[p.idioma].asuntoInstrucciones(p), correoInstrucciones(p)),
-    enviar(SPA.correo, asuntoAvisoSpa(p), correoAvisoSpa(p), true, `aviso-sinpe-${p.id}`),
-  ]);
-  anotarAvisos(p, r);
+  await enviarCorreo(correoDePrueba(p, p.comprador.correo, dirigirPrueba(p.comprador.correo, destinos), destinos.principal, { asunto: TEXTOS[p.idioma].asuntoInstrucciones(p), html: correoInstrucciones(p) }));
+}
+function correoParaSpa(p) {
+  const correo = { para: SPA.correo, asunto: asuntoAvisoSpa(p), html: correoAvisoSpa(p), responderA: p.comprador.correo, idempotencia: `aviso-sinpe-${p.id}` };
+  if (!esDePrueba(p)) return correo;
+  const { principal } = destinosPrueba();
+  return principal ? correoDePrueba(p, SPA.correo, { para: principal, redirigido: true }, principal, correo) : null;
 }
 
 // Meses de validez de ESTE pedido: los que tenía al comprarse. Los anteriores no los guardaban y eran 6.
