@@ -13,32 +13,32 @@
  */
 export const MAX_SUGERENCIAS = 2;
 
-const MASAJE = ['limpieza', 'hilos-seda', 'reflexologia-25'];
+// Combinaciones aprobadas por la propietaria (diciembre de 2026). No añadir otras sin su aprobación.
 export const COMPLEMENTOS = {
-  'relajante-50': MASAJE, 'relajante-80': MASAJE,
-  'cubano-50': ['limpieza', 'reflexologia-25'],
-  'terapeutico-50': ['hilos-seda', 'limpieza', 'reflexologia-25'], 'terapeutico-80': ['hilos-seda', 'limpieza', 'reflexologia-25'],
-  'deportivo-50': ['reflexologia-25', 'limpieza'], 'deportivo-80': ['reflexologia-25', 'limpieza'],
-  'descontracturante-50': ['limpieza', 'reflexologia-25'], 'descontracturante-80': ['limpieza', 'reflexologia-25'],
-  'piedras-50': MASAJE, 'piedras-80': MASAJE,
-  'localizado-25': ['reflexologia-25', 'limpieza'],
-  'shiatsu-50': ['limpieza', 'hilos-seda'],
-  'acupresion-25': ['limpieza', 'hilos-seda'],
-  'reflexologia-25': ['relajante-50', 'limpieza', 'hilos-seda'],
-  'cuatro-manos-50': ['limpieza', 'hilos-seda'], 'cuatro-manos-80': ['limpieza', 'hilos-seda'],
-  limpieza: ['relajante-50', 'reflexologia-25'],
-  'hilos-seda': ['relajante-50', 'reflexologia-25'],
-  'paquete-1': ['reflexologia-25'],
-  'paquete-3': ['limpieza', 'hilos-seda'],
-  'paquete-4': ['reflexologia-25'],
-  // Sin sugerencias por ahora.
-  'ventosas-50': [], 'ventosas-80': [], 'drenaje-50': [], 'drenaje-80': [], 'parejas-50': [], 'parejas-80': [],
-  acne: [], bioage: [], despigmentante: [], 'peeling-t35p': [], 'peeling-antioxidante': [], lifting: [], 'paquete-2': [],
+  'relajante-50': ['reflexologia-25'], 'relajante-80': ['reflexologia-25'],
+  'piedras-50': ['reflexologia-25'], 'piedras-80': ['reflexologia-25'],
+  'terapeutico-50': ['reflexologia-25'], 'terapeutico-80': ['reflexologia-25'],
+  'deportivo-50': ['reflexologia-25'], 'deportivo-80': ['reflexologia-25'],
+  'localizado-25': ['reflexologia-25'],
+  'descontracturante-50': ['reflexologia-25'], 'descontracturante-80': ['reflexologia-25'],
+  'cubano-50': ['reflexologia-25'],
+  'shiatsu-50': ['hilos-seda'],
+  'acupresion-25': ['hilos-seda'],
+  'cuatro-manos-50': ['hilos-seda'], 'cuatro-manos-80': ['hilos-seda'],
+  'reflexologia-25': ['relajante-50'],
+  limpieza: ['relajante-50'],
+  'hilos-seda': ['relajante-50'],
+  // Pendiente: la propietaria propone acupresión facial y craneal con el masaje en pareja «de una hora», pero falta
+  // confirmar si es para una o dos personas y con qué servicio del catálogo corresponde (hay 50 y 80 min).
+  'parejas-50': [], 'parejas-80': [],
+  // Sin combinaciones aprobadas.
+  'ventosas-50': [], 'ventosas-80': [], 'drenaje-50': [], 'drenaje-80': [],
+  acne: [], bioage: [], despigmentante: [], 'peeling-t35p': [], 'peeling-antioxidante': [], lifting: [],
+  'paquete-1': [], 'paquete-2': [], 'paquete-3': [], 'paquete-4': [],
 };
 
 export const FICHAS = {
   'relajante-50': { imagen: '/img/masaje-relajante-de-50-minutos.webp', es: 'Un descanso para desconectar de la rutina y liberar tensiones.', en: 'A break to step away from routine and release tension.' },
-  limpieza: { imagen: '/img/limpieza-facial-profunda.webp', es: 'Limpieza profunda para un rostro más fresco y limpio.', en: 'A deep cleanse for a fresher, cleaner face.' },
   'hilos-seda': { imagen: '/img/facial-de-hidratacion-profunda-hilos-de-seda.webp', es: 'Hidratación intensa y nutrición para la piel del rostro.', en: 'Intense hydration and nourishment for the face.' },
   'reflexologia-25': { imagen: '/img/reflexologia-podal-de-25-minutos.webp', es: 'Masaje en los pies con presión en puntos específicos.', en: 'A foot massage with pressure on specific points.' },
 };
