@@ -132,6 +132,33 @@ input[aria-invalid=true],textarea[aria-invalid=true]{border-color:var(--oro2)}
 .metodo input{width:19px;height:19px;accent-color:var(--oro);margin-top:2px;flex:none}
 .metodo b{display:block;font-weight:500;color:var(--oro3)}
 .metodo small{display:block;color:var(--suave);font-size:13px;line-height:1.4}
+/* Sugerencias opcionales (borde discontinuo: aún no forman parte de la compra) y resumen */
+#sug-duracion:empty{display:none}
+.duracion{display:flex;align-items:center;justify-content:space-between;gap:10px 14px;flex-wrap:wrap;margin-top:14px;padding:12px 14px;border:1px dashed rgba(220,184,95,.5);border-radius:12px}
+.duracion p{flex:1 1 220px;margin:0;font-size:14.5px}
+.duracion b,.sugerencia b{display:block;font-weight:500;color:var(--oro3)}
+#sugerencias{margin-top:20px;padding-top:16px;border-top:1px solid rgba(207,160,63,.2)}
+#sugerencias h3{font:600 17px "Playfair Display",serif;color:var(--oro3);margin:0 0 2px}
+#sugerencias .nota{margin-bottom:10px}
+#sug-lista{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.sugerencia{display:grid;grid-template-columns:72px minmax(0,1fr);gap:8px 12px;align-items:center;padding:10px;border:1px dashed rgba(220,184,95,.5);border-radius:12px}
+.sugerencia img{width:72px;height:72px;object-fit:cover;border-radius:10px}
+.sugerencia small{display:block;font-size:13px;line-height:1.4;color:var(--suave)}
+.sug-precio{font-weight:500;color:var(--oro3)}
+.sug-boton{min-height:44px;background:transparent;border:1px solid rgba(207,160,63,.4);color:var(--oro2);border-radius:999px;padding:0 18px;font:500 14px Jost,sans-serif;cursor:pointer}
+.sugerencia .sug-boton{grid-column:1/-1}
+@media(min-width:560px){.sugerencia{grid-template-columns:72px minmax(0,1fr) auto}.sugerencia .sug-boton{grid-column:auto}}
+#sugerencias-aviso{margin:12px 0 0;font-size:14.5px;color:var(--oro3)}
+#sugerencias-aviso:empty{display:none}
+#sugerencias-aviso:focus,#recap:focus{outline:none}
+.quitar{min-width:44px;min-height:44px;background:transparent;border:0;color:var(--oro2);font:500 14px Jost,sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.resumen li[data-id]{align-items:center;padding:0}
+.resumen li[data-id]>span:first-child{flex:1}
+.resumen li[data-id]>span:first-child::before{content:"1 × ";color:var(--suave)}
+.resumen li .quitar{text-decoration:none;margin:0 -12px 0 -6px}
+.ahorro{display:block;font-size:13px;color:var(--oro2)}
+#recap{margin:14px 0 0;text-align:center;font-size:14.5px;color:var(--oro3)}
+#recap:empty{display:none}
 /* Logos oficiales de los medios de pago en línea (no recolorear ni deformar) */
 .medios{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
 .medio{display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:7px;min-width:0;padding:10px 6px 8px;border:1px solid rgba(207,160,63,.16);border-radius:12px;background:var(--ink);font-size:12.5px;line-height:1.25;color:var(--txt);text-align:center}
@@ -199,6 +226,13 @@ input[aria-invalid=true],textarea[aria-invalid=true]{border-color:var(--oro2)}
           <h2><b>2</b>Choose the services</h2>
           <p class="nota" id="nota-servicios">You can choose up to 3 services per card.</p>
           <div id="servicios"></div>
+          <div id="sug-duracion"></div>
+          <div id="sugerencias" class="oculto" role="group" aria-labelledby="sug-titulo">
+            <h3 id="sug-titulo">Complete your experience</h3>
+            <p class="nota">Optional suggestions: they are only added if you choose them.</p>
+            <ul id="sug-lista"></ul>
+          </div>
+          <p id="sugerencias-aviso" role="status" tabindex="-1"></p>
         </section>
 
         <section class="bloque" id="s3">
@@ -250,6 +284,7 @@ input[aria-invalid=true],textarea[aria-invalid=true]{border-color:var(--oro2)}
               </span>
               <small class="medios-nota" id="medios-nota">Availability of each method depends on your device and your card. You’ll see the options available to you on the payment page.</small></span></label>
           </fieldset>
+          <p id="recap" tabindex="-1"></p>
           <div class="condiciones" id="condiciones">
             <h3>Before you pay, please note</h3>
             <ul>
@@ -314,6 +349,7 @@ input[aria-invalid=true],textarea[aria-invalid=true]{border-color:var(--oro2)}
 </dialog>
 
 <script type="module" src="/certificados/js/tienda.mjs"></script>
+<script type="module" src="/certificados/js/sugerencias.mjs"></script>
 <script type="module" src="/certificados/js/experiencia.mjs"></script>
 </body>
 </html>
