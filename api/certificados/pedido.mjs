@@ -1,6 +1,5 @@
 // POST /api/certificados/pedido → crea un pedido pendiente de pago (SINPE).
-import { crearPedido, ErrorPedido } from '../_lib/pedidos.mjs';
-import { SINPE } from '../_lib/catalogo.mjs';
+import { crearPedido, datosSinpe, ErrorPedido } from '../_lib/pedidos.mjs';
 import { json, leerJson, respuestaAlmacen } from '../_lib/http.mjs';
 
 export async function POST(req) {
@@ -8,7 +7,7 @@ export async function POST(req) {
   try { entrada = await leerJson(req); } catch { return json({ error: 'Datos inválidos.' }, 400); }
   try {
     const p = await crearPedido(entrada);
-    return json({ id: p.id, total: p.total, sinpe: SINPE, correo: p.comprador.correo });
+    return json({ id: p.id, total: p.total, sinpe: datosSinpe(p), correo: p.comprador.correo });
   } catch (e) {
     if (e instanceof ErrorPedido) return json({ error: e.message }, 400);
     const bloqueada = respuestaAlmacen(e);

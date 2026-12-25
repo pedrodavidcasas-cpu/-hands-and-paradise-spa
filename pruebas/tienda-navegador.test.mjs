@@ -187,7 +187,7 @@ for (const [idioma, R] of Object.entries(RESERVA)) {
   test(`reserva (${idioma}): compra completa con ONVO; sin pagar no se ve, al confirmarse sí`, { skip: omitir }, async () => {
     await abrir(R.ruta, 390);
     const ref = await js(`(async () => { const c = await (await fetch('/api/certificados/catalogo?idioma=${idioma}')).json();
-      const r = await fetch('/api/pagos/tarjeta-regalo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idioma: '${idioma}', diseno: c.disenos[0].id,
+      const r = await fetch('/api/pagos/tarjeta-regalo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idioma: '${idioma}', condiciones: '2026-12', diseno: c.disenos[0].id,
         servicios: [{ id: c.servicios[0].id, cantidad: 1 }], para: 'Ana', de: 'Luis', mensaje: '', comprador: { nombre: 'Luis', correo: 'luis@example.com', telefono: '88888888' }, destinatario: { correo: '' }, web: '', claveIdempotencia: crypto.randomUUID() }) });
       return (await r.json()).ref; })()`);
     assert.ok(ref);

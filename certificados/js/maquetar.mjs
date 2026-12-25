@@ -24,6 +24,7 @@ const TAM_MENSAJE_MIN = 22;
 const TAM_CODIGO = 36;
 const TAM_CODIGO_MIN = 13; // el código y la fecha se reducen lo necesario: nunca se cortan
 const TAM_CONDICION = 22; // 11 pt en el PDF
+const TAM_CONDICION_VARIOS = 18; // 9 pt
 
 // Línea base para centrar el texto verticalmente en la caja.
 const base = (yc, tam) => Math.round(yc + tam * 0.36);
@@ -111,11 +112,26 @@ export function maquetar(diseno, datos, medir) {
   }
   // Condición fija (reserva previa) en el espacio libre bajo la barra; y es la línea base.
   const cond = c.condicion;
-  if (cond) out.push({ texto: RESERVA[diseno.idioma].condicion, x: cond.x, y: cond.y, tam: TAM_CONDICION, fuente: 'campo', color: cond.color || col });
+  if (cond) {
+    // Varios servicios en una sola visita: la condición es más larga y va un poco más pequeña.
+    const R = RESERVA[diseno.idioma];
+    const [texto, tam] = datos.unaVisita ? [R.condicionVarios, TAM_CONDICION_VARIOS] : [R.condicion, TAM_CONDICION];
+    out.push({ texto, x: cond.x, y: cond.y, tam, fuente: 'campo', color: cond.color || col });
+  }
   return out;
 }
 
 // Texto de servicios para la tarjeta: "Masaje Relajante 50 min + Limpieza Profunda".
 export function textoServicios(items) {
   return items.map((s) => (s.cantidad > 1 ? s.cantidad + '× ' : '') + s.corto).join(' + ');
+}
+
+// Igual, pero si con todas las duraciones no cabe en el diseño, usa el texto «breve» de los servicios que lo
+// tienen. Así, indicar la duración nunca impide una combinación que sin ella sí se podía imprimir.
+export function textoQueCabe(diseno, items, medir) {
+  const completo = textoServicios(items);
+  const cabe = (t) => !ajustar(t, diseno.campos.servicios.ancho, TAM_CAMPO, TAM_MIN, 'campo', medir).cortado;
+  if (cabe(completo)) return completo;
+  const breve = textoServicios(items.map((s) => ({ ...s, corto: s.breve || s.corto })));
+  return cabe(breve) ? breve : completo;
 }

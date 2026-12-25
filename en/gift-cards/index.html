@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0b0b0a">
 <title>Gift Cards · Hands &amp; Paradise Spa, San José</title>
-<meta name="description" content="Give a massage or facial at Hands and Paradise Spa (La Sabana, San José, Costa Rica). Choose a design and services, pay by SINPE Móvil and get the gift card as a PDF by email.">
+<meta name="description" content="Give a massage or facial at Hands and Paradise Spa (La Sabana, San José, Costa Rica). Choose a design and services, pay online or by SINPE Móvil and get the gift card as a PDF by email.">
 <link rel="canonical" href="https://handsandparadisespa.com/en/gift-cards/">
 <link rel="alternate" hreflang="es" href="https://handsandparadisespa.com/tarjetas-de-regalo/">
 <link rel="alternate" hreflang="en" href="https://handsandparadisespa.com/en/gift-cards/">
@@ -32,7 +32,16 @@ header{position:sticky;top:0;z-index:20;background:rgba(11,11,10,.9);backdrop-fi
 .barra{max-width:1180px;margin:0 auto;padding:10px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px}
 .marca{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--oro3);font:500 19px "Playfair Display",serif}
 .marca img{width:42px;height:42px;border-radius:50%;background:#fff;padding:2px;object-fit:contain}
-.volver{font-size:14px;text-decoration:none;border:1px solid rgba(207,160,63,.35);border-radius:999px;padding:7px 14px}
+.acciones{display:flex;align-items:center;gap:8px;flex:none}
+.volver{display:inline-flex;align-items:center;gap:6px;min-height:44px;font-size:14px;text-decoration:none;white-space:nowrap;border:1px solid rgba(207,160,63,.35);border-radius:999px;padding:0 15px}
+/* Selector de idioma: siempre a la vista, con el idioma actual resaltado */
+.idioma{display:flex;border:1px solid rgba(220,184,95,.5);border-radius:999px;overflow:hidden;font:600 14px Jost,system-ui,sans-serif;letter-spacing:.06em}
+.idioma>*{display:grid;place-items:center;min-width:44px;min-height:42px;padding:0 6px;text-decoration:none}
+.idioma [aria-current]{background:var(--oro2);color:var(--ink)}
+.idioma a{color:var(--oro3)}
+.idioma a:hover{background:rgba(207,160,63,.18)}
+.idioma a:focus-visible{outline:2px solid var(--oro3);outline-offset:-4px;border-radius:999px}
+@media(max-width:639px){.volver span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.volver{padding:0;width:44px;justify-content:center;font-size:18px}.barra{padding:8px 14px}.marca{font-size:17px;line-height:1.15}}
 main{max-width:1180px;margin:0 auto;padding:28px 20px 80px}
 .intro{text-align:center;max-width:720px;margin:0 auto 28px}
 .intro h1{font-size:clamp(30px,6vw,46px);line-height:1.15;margin:0 0 10px}
@@ -68,13 +77,29 @@ label.campo>span{display:block;font-size:14px;color:var(--suave);margin-bottom:5
 input[type=text],input[type=email],input[type=tel],textarea{width:100%;background:var(--ink);border:1px solid rgba(207,160,63,.28);border-radius:10px;color:var(--txt);font:inherit;padding:11px 13px}
 textarea{resize:vertical;min-height:92px}
 input:focus,textarea:focus,button:focus-visible,.diseno:focus-visible{outline:2px solid var(--oro2);outline-offset:2px}
-.contador{display:flex;justify-content:space-between;font-size:12.5px;color:var(--suave);margin-top:4px}
+.contador{display:flex;justify-content:space-between;gap:12px;font-size:12.5px;color:var(--suave);margin:-9px 0 0;min-height:20px}
+#cuenta-msj{margin-left:auto;white-space:nowrap}
+#cuenta-msj:empty::before{content:"0/220"}
+.aviso-letras{color:var(--oro2);font-size:13.5px;margin:8px 0 0}
+.aviso-letras:empty{display:none}
+#quitar-letras{margin-top:8px;min-height:44px;background:transparent;border:1px solid rgba(220,184,95,.5);color:var(--oro2);border-radius:999px;padding:0 18px;font:500 14px Jost,sans-serif;cursor:pointer}
+input[aria-invalid=true],textarea[aria-invalid=true]{border-color:var(--oro2)}
 .contador .mal{color:var(--error)}
 .fila2{display:grid;gap:0 14px}
 @media(min-width:560px){.fila2{grid-template-columns:1fr 1fr}}
 .vista{background:var(--ink2);border:1px solid rgba(207,160,63,.14);border-radius:18px;padding:14px}
 .vista canvas{display:block;width:100%;height:auto;border-radius:10px;background:#222}
 .vista p{font-size:13px;color:var(--suave);margin:8px 2px 0;text-align:center}
+.vista-cab{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 2px 10px}
+.vista-cab h2{font:600 17px "Playfair Display",serif;color:var(--oro3);margin:0}
+.muestra{border:1px solid rgba(220,184,95,.5);color:var(--oro2);border-radius:999px;font:500 12px Jost,sans-serif;padding:3px 10px}
+#ampliar{display:block;margin:10px auto 0;min-height:44px;background:transparent;border:1px solid rgba(207,160,63,.4);color:var(--oro2);border-radius:999px;padding:0 20px;font:500 14px Jost,sans-serif;cursor:pointer}
+#muestra-grande{width:min(1180px,calc(100vw - 20px));max-width:none;max-height:calc(100dvh - 20px);padding:14px;border:1px solid rgba(207,160,63,.35);border-radius:16px;background:var(--ink2);color:var(--txt)}
+#muestra-grande::backdrop{background:rgba(0,0,0,.8)}
+#muestra-grande .rueda{position:relative;overflow-x:auto;border-radius:10px}
+#lienzo-grande{display:block;width:100%;min-width:760px;height:auto}
+#cerrar-muestra{min-height:44px;background:transparent;border:1px solid rgba(207,160,63,.4);color:var(--oro2);border-radius:999px;padding:0 18px;font:500 14px Jost,sans-serif;cursor:pointer}
+#muestra-grande p{font-size:13px;color:var(--suave);margin:10px 2px 0;text-align:center}
 .resumen{margin-top:14px;background:var(--ink2);border:1px solid rgba(207,160,63,.14);border-radius:18px;padding:16px 18px}
 .resumen ul{list-style:none;padding:0;margin:0 0 10px;font-size:14.5px}
 .resumen li{display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-bottom:1px dashed rgba(255,255,255,.08)}
@@ -85,6 +110,12 @@ input:focus,textarea:focus,button:focus-visible,.diseno:focus-visible{outline:2p
 .btn-wa{background:var(--ok);color:#fff}
 .error{color:var(--error);font-size:14.5px;margin:10px 0 0;min-height:1em}
 .legal{font-size:12.5px;color:var(--suave);margin:10px 0 0}
+.condiciones{margin-top:14px;padding:13px 15px;border:1px solid rgba(207,160,63,.28);border-radius:12px;background:rgba(207,160,63,.06)}
+.condiciones h3{font:600 16px "Playfair Display",serif;color:var(--oro3);margin:0 0 6px}
+.condiciones ul,.resumen .condiciones ul{list-style:none;margin:0;padding:0;font-size:14.5px;line-height:1.5}
+.resumen .condiciones li{display:block;position:relative;border:0;padding:2px 0 2px 20px}
+.condiciones li::before{content:"✓";position:absolute;left:0;color:var(--oro2)}
+.condiciones b{font-weight:600;color:var(--oro3)}
 .oculto{display:none!important}
 #pago{max-width:620px;margin:0 auto;text-align:center}
 #pago .caja{background:var(--ink2);border:1px solid rgba(207,160,63,.3);border-radius:18px;padding:22px;text-align:left;margin:18px 0}
@@ -101,6 +132,33 @@ input:focus,textarea:focus,button:focus-visible,.diseno:focus-visible{outline:2p
 .metodo input{width:19px;height:19px;accent-color:var(--oro);margin-top:2px;flex:none}
 .metodo b{display:block;font-weight:500;color:var(--oro3)}
 .metodo small{display:block;color:var(--suave);font-size:13px;line-height:1.4}
+/* Sugerencias opcionales (borde discontinuo: aún no forman parte de la compra) y resumen */
+#sug-duracion:empty{display:none}
+.duracion{display:flex;align-items:center;justify-content:space-between;gap:10px 14px;flex-wrap:wrap;margin-top:14px;padding:12px 14px;border:1px dashed rgba(220,184,95,.5);border-radius:12px}
+.duracion p{flex:1 1 220px;margin:0;font-size:14.5px}
+.duracion b,.sugerencia b{display:block;font-weight:500;color:var(--oro3)}
+#sugerencias{margin-top:20px;padding-top:16px;border-top:1px solid rgba(207,160,63,.2)}
+#sugerencias h3{font:600 17px "Playfair Display",serif;color:var(--oro3);margin:0 0 2px}
+#sugerencias .nota{margin-bottom:10px}
+#sug-lista{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.sugerencia{display:grid;grid-template-columns:72px minmax(0,1fr);gap:8px 12px;align-items:center;padding:10px;border:1px dashed rgba(220,184,95,.5);border-radius:12px}
+.sugerencia img{width:72px;height:72px;object-fit:cover;border-radius:10px}
+.sugerencia small{display:block;font-size:13px;line-height:1.4;color:var(--suave)}
+.sug-precio{font-weight:500;color:var(--oro3)}
+.sug-boton{min-height:44px;background:transparent;border:1px solid rgba(207,160,63,.4);color:var(--oro2);border-radius:999px;padding:0 18px;font:500 14px Jost,sans-serif;cursor:pointer}
+.sugerencia .sug-boton{grid-column:1/-1}
+@media(min-width:560px){.sugerencia{grid-template-columns:72px minmax(0,1fr) auto}.sugerencia .sug-boton{grid-column:auto}}
+#sugerencias-aviso{margin:12px 0 0;font-size:14.5px;color:var(--oro3)}
+#sugerencias-aviso:empty{display:none}
+#sugerencias-aviso:focus,#recap:focus{outline:none}
+.quitar{min-width:44px;min-height:44px;background:transparent;border:0;color:var(--oro2);font:500 14px Jost,sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.resumen li[data-id]{align-items:center;padding:0}
+.resumen li[data-id]>span:first-child{flex:1}
+.resumen li[data-id]>span:first-child::before{content:"1 × ";color:var(--suave)}
+.resumen li .quitar{text-decoration:none;margin:0 -12px 0 -6px}
+.ahorro{display:block;font-size:13px;color:var(--oro2)}
+#recap{margin:14px 0 0;text-align:center;font-size:14.5px;color:var(--oro3)}
+#recap:empty{display:none}
 /* Logos oficiales de los medios de pago en línea (no recolorear ni deformar) */
 .medios{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
 .medio{display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:7px;min-width:0;padding:10px 6px 8px;border:1px solid rgba(207,160,63,.16);border-radius:12px;background:var(--ink);font-size:12.5px;line-height:1.25;color:var(--txt);text-align:center}
@@ -141,7 +199,10 @@ input:focus,textarea:focus,button:focus-visible,.diseno:focus-visible{outline:2p
 <header>
   <div class="barra">
     <a class="marca" href="/en/"><img src="/img/logo-de-hands-and-paradise-spa.webp" alt="" width="42" height="42">Hands &amp; Paradise</a>
-    <div style="display:flex;gap:8px"><a class="volver" href="/tarjetas-de-regalo/" hreflang="es" lang="es">ES</a><a class="volver" href="/en/">← Back to site</a></div>
+    <div class="acciones">
+      <nav class="idioma" aria-label="Language"><a id="cambiar-idioma" href="/tarjetas-de-regalo/" hreflang="es" lang="es" aria-label="ES: ver esta página en español">ES</a><span aria-current="true"><abbr title="English" style="text-decoration:none">EN</abbr></span></nav>
+      <a class="volver" href="/en/">←<span> Back to site</span></a>
+    </div>
   </div>
 </header>
 
@@ -165,6 +226,13 @@ input:focus,textarea:focus,button:focus-visible,.diseno:focus-visible{outline:2p
           <h2><b>2</b>Choose the services</h2>
           <p class="nota" id="nota-servicios">You can choose up to 3 services per card.</p>
           <div id="servicios"></div>
+          <div id="sug-duracion"></div>
+          <div id="sugerencias" class="oculto" role="group" aria-labelledby="sug-titulo">
+            <h3 id="sug-titulo">Complete your experience</h3>
+            <p class="nota">Optional suggestions: they are only added if you choose them.</p>
+            <ul id="sug-lista"></ul>
+          </div>
+          <p id="sugerencias-aviso" role="status" tabindex="-1"></p>
         </section>
 
         <section class="bloque" id="s3">
@@ -174,14 +242,16 @@ input:focus,textarea:focus,button:focus-visible,.diseno:focus-visible{outline:2p
             <label class="campo"><span>From</span><input type="text" id="de" maxlength="60" autocomplete="off" placeholder="Your name (or the givers’ names)" required></label>
           </div>
           <label class="campo"><span>Message (optional)</span>
-            <textarea id="mensaje" maxlength="220" placeholder="Write a few words for that special someone"></textarea>
-            <div class="contador"><span id="aviso-msj"></span><span id="cuenta-msj"></span></div>
+            <textarea id="mensaje" maxlength="220" aria-describedby="aviso-msj cuenta-msj" placeholder="Write a few words for that special someone"></textarea>
           </label>
+          <div class="contador"><span id="aviso-msj" aria-live="polite"></span><span id="cuenta-msj"></span></div>
+          <p class="aviso-letras" id="aviso-letras" role="status"></p>
+          <button type="button" class="oculto" id="quitar-letras">Remove them from the card</button>
         </section>
 
         <section class="bloque" id="s4">
           <h2><b>4</b>Your details</h2>
-          <p class="nota">We’ll send the payment instructions and the gift card here.</p>
+          <p class="nota">We’ll send the gift card here and, if you pay by SINPE Móvil, the payment instructions.</p>
           <label class="campo"><span>Your name</span><input type="text" id="c-nombre" maxlength="80" autocomplete="name" required></label>
           <div class="fila2">
             <label class="campo"><span>Your email</span><input type="email" id="c-correo" maxlength="120" autocomplete="email" required></label>
@@ -194,16 +264,18 @@ input:focus,textarea:focus,button:focus-visible,.diseno:focus-visible{outline:2p
 
       <div class="lado">
         <div class="vista">
-          <canvas id="lienzo" width="1672" height="941" aria-label="Gift card preview"></canvas>
-          <p>Preview. The code and expiration date are added once we confirm your payment.</p>
+          <div class="vista-cab"><h2>How your card will look</h2><span class="muestra">Sample – not valid</span></div>
+          <canvas id="lienzo" width="1672" height="941" role="img" aria-label="Gift card preview"></canvas>
+          <button type="button" id="ampliar" class="oculto" aria-haspopup="dialog">View larger</button>
+          <p>This is only a sample and can’t be redeemed. The code and expiration date are added once the payment is confirmed.</p>
         </div>
         <div class="resumen">
           <ul id="lista-resumen"><li><span>No services selected yet</span></li></ul>
           <div class="total"><span>Total</span><span id="total">₡0</span></div>
           <fieldset class="metodos oculto" id="metodos">
             <legend>Payment method</legend>
-            <label class="metodo"><input type="radio" name="metodo" value="sinpe" checked><span><b>SINPE Móvil</b><small>Send the SINPE payment and the receipt, and we’ll email you the gift card.</small></span></label>
-            <label class="metodo"><input type="radio" name="metodo" value="tarjeta" aria-labelledby="metodo-linea" aria-describedby="metodo-linea-info medios-nota"><span class="detalle"><b><span id="metodo-linea">Pay online</span><span class="prueba oculto" id="metodo-prueba">Test mode</span></b><small id="metodo-linea-info">Secure credit or debit card payment on the ONVO Pay page. The gift card is emailed to you as soon as the payment is confirmed.</small>
+            <label class="metodo"><input type="radio" name="metodo" value="sinpe" checked><span><b>SINPE Móvil</b><small>Manual confirmation: send the SINPE payment and the receipt on WhatsApp. Once the spa confirms the payment, we’ll email you the gift card.</small></span></label>
+            <label class="metodo"><input type="radio" name="metodo" value="tarjeta" aria-labelledby="metodo-linea" aria-describedby="metodo-linea-info medios-nota"><span class="detalle"><b><span id="metodo-linea">Pay online</span><span class="prueba oculto" id="metodo-prueba">Test mode</span></b><small id="metodo-linea-info">Secure credit or debit card payment on the ONVO Pay page. It’s verified automatically: the gift card is emailed to you as soon as the payment is confirmed.</small>
               <span class="medios" id="medios">
                 <span class="medio"><span class="logo"><img src="/img/pagos/visa.webp" alt="" width="240" height="78"></span>Visa</span>
                 <span class="medio"><span class="logo"><img src="/img/pagos/mastercard.svg" alt="" width="999" height="776"></span>Mastercard</span>
@@ -212,10 +284,21 @@ input:focus,textarea:focus,button:focus-visible,.diseno:focus-visible{outline:2p
               </span>
               <small class="medios-nota" id="medios-nota">Availability of each method depends on your device and your card. You’ll see the options available to you on the payment page.</small></span></label>
           </fieldset>
+          <p id="recap" tabindex="-1"></p>
+          <div class="condiciones" id="condiciones" data-condiciones="2026-12">
+            <h3>Before you pay, please note</h3>
+            <ul>
+              <li>Valid for <b><span id="vigencia">3</span> months</b> from payment confirmation.</li>
+              <li>It can be used <b>once</b>.</li>
+              <li>It cannot be exchanged for cash.</li>
+              <li>If it includes several treatments, they must all be enjoyed in <b>a single visit</b>.</li>
+              <li>Same-day cancellations, same-day rescheduling and no-shows incur a <b>30%</b> fee based on the value of the booked service. It is payable by SINPE Móvil and charged separately from the gift card.</li>
+            </ul>
+          </div>
           <div class="aviso-reserva" id="aviso-reserva"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M9 15l2.2 2.2L15.2 13"/></svg><span><b>Advance booking required</b>To enjoy the services included in your gift card, you must book your appointment in advance. All appointments are subject to availability.</span></div>
           <button type="submit" class="btn btn-oro" id="enviar" style="margin-top:14px">Continue to payment</button>
           <p class="error" id="error" role="alert"></p>
-          <p class="legal"><span id="legal-pago">Payment by SINPE Móvil (Costa Rica).</span> The gift card is valid for <span id="vigencia">6</span> months from payment confirmation, can be used once and cannot be exchanged for cash.</p>
+          <p class="legal"><span id="legal-pago">Payment by SINPE Móvil (Costa Rica).</span></p>
         </div>
       </div>
     </form>
@@ -261,6 +344,14 @@ input:focus,textarea:focus,button:focus-visible,.diseno:focus-visible{outline:2p
   </div>
 </main>
 
+<dialog id="muestra-grande" aria-labelledby="muestra-titulo">
+  <div class="vista-cab"><h2 id="muestra-titulo">Sample – not redeemable</h2><button type="button" id="cerrar-muestra">Close</button></div>
+  <div class="rueda" tabindex="0"><canvas id="lienzo-grande" width="1672" height="941" role="img" aria-label="Gift card preview"></canvas></div>
+  <p>The code and expiration date are added once the payment is confirmed.</p>
+</dialog>
+
 <script type="module" src="/certificados/js/tienda.mjs"></script>
+<script type="module" src="/certificados/js/sugerencias.mjs"></script>
+<script type="module" src="/certificados/js/experiencia.mjs"></script>
 </body>
 </html>

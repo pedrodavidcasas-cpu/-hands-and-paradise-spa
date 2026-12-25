@@ -90,6 +90,22 @@ select{background:var(--ink);border:1px solid rgba(207,160,63,.35);border-radius
 .eventos{font:12.5px/1.5 ui-monospace,Consolas,monospace;color:var(--suave);max-height:320px;overflow:auto}
 .eventos div{padding:4px 0;border-bottom:1px dashed rgba(255,255,255,.07)}
 .ev-error{color:var(--rojo)}.ev-procesado{color:var(--verde)}
+/* Ventas */
+@media (max-width:640px){.filtros2,#v-fechas:not([hidden]){display:grid;grid-template-columns:1fr 1fr}#v-fechas{grid-column:1/-1;gap:8px}.filtros2 label:not(:has([type=checkbox])){display:grid;gap:3px;min-width:0}.filtros2 select,.filtros2 input:not([type=checkbox]){width:100%;max-width:none!important;min-width:0;min-height:40px}}
+#ventas summary{cursor:pointer;font:600 16px system-ui;color:var(--oro3);min-height:28px}
+#ventas summary span{font-weight:400;color:var(--suave);font-size:14px}
+#ventas button[aria-pressed=true]{background:var(--oro);color:var(--ink)}
+#ventas .fila{margin:12px 0}
+.datos{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
+.dato{background:var(--ink3);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:11px 13px}
+.dato span,.dato small{display:block;font-size:12.5px;color:var(--suave);line-height:1.35}
+.dato b{display:block;font:700 20px system-ui;color:var(--oro3);margin:2px 0}
+.columnas{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:0 24px;margin-top:4px}
+.columnas h3{font:600 14px system-ui;color:var(--oro3);margin:14px 0 4px}
+.cuentas{display:grid;grid-template-columns:1fr auto;gap:3px 12px;margin:0;font-size:14px}
+.cuentas dt{color:var(--suave)}.cuentas dd{margin:0;text-align:right}
+.buscador{width:100%;margin-bottom:10px}
+.resumen-sinpe{display:flex;gap:8px 12px;flex-wrap:wrap;align-items:center;justify-content:space-between}
 </style>
 </head>
 <body>
@@ -120,6 +136,22 @@ select{background:var(--ink);border:1px solid rgba(207,160,63,.35);border-radius
       <div id="resultado-codigo" class="det"></div>
     </section>
 
+    <details class="caja" id="ventas">
+      <summary>Ventas <span id="v-titulo"></span></summary>
+      <div class="fila" role="group" aria-label="Periodo">
+        <button class="b-gris" data-v="hoy" aria-pressed="false">Hoy</button>
+        <button class="b-gris" data-v="semana" aria-pressed="false">Últimos 7 días</button>
+        <button class="b-gris" data-v="mes" aria-pressed="true">Este mes</button>
+        <button class="b-gris" data-v="todo" aria-pressed="false">Todo</button>
+        <button class="b-gris" data-v="fechas" aria-pressed="false">Elegir fechas</button>
+      </div>
+      <div class="filtros2">
+        <label>Método <select id="v-metodo"><option value="">Todos</option><option value="sinpe">SINPE Móvil</option><option value="tarjeta">Tarjeta (ONVO)</option></select></label>
+        <span id="v-fechas" hidden><label>Desde <input type="date" id="v-desde"></label> <label>Hasta <input type="date" id="v-hasta"></label></span>
+      </div>
+      <div id="v-cifras"></div>
+    </details>
+
     <section class="caja">
       <div class="fila filtros" style="justify-content:space-between;margin-bottom:12px">
         <h2 style="margin:0">Pedidos</h2>
@@ -130,7 +162,12 @@ select{background:var(--ink);border:1px solid rgba(207,160,63,.35);border-radius
           <button class="b-gris" data-f="todos">Todos</button>
         </div>
       </div>
+      <div id="sinpe-pendiente"></div>
+      <input type="search" class="buscador" id="f-texto" placeholder="Buscar por pedido, código, nombre, correo o teléfono" aria-label="Buscar pedidos" autocomplete="off">
       <div class="filtros2">
+        <label>Ordenar <select id="f-orden"><option value="">Más recientes</option><option value="antiguos">Más antiguos</option><option value="importe">Mayor importe</option></select></label>
+        <label>Antigüedad <select id="f-edad"><option value="">Cualquiera</option><option value="1">Más de 1 día</option><option value="3">Más de 3 días</option><option value="7">Más de 7 días</option></select></label>
+        <label>Servicio <select id="f-servicio" style="max-width:220px"><option value="">Todos</option></select></label>
         <label>Método <select id="f-metodo"><option value="">Todos</option><option value="sinpe">SINPE Móvil</option><option value="tarjeta">Tarjeta (ONVO)</option></select></label>
         <label>Estado del pago <select id="f-pago"><option value="">Todos</option><option value="pendiente_pago">Pendiente de pago</option><option value="procesando">Procesando</option><option value="pagado">Pagado</option><option value="fallido">Fallido</option><option value="cancelado">Cancelado</option><option value="revision">En revisión</option><option value="reembolso_parcial">Reembolso parcial</option><option value="reembolsado">Reembolsado</option><option value="en_disputa">En disputa</option></select></label>
         <label>Desde <input type="date" id="f-desde"></label>
@@ -228,8 +265,39 @@ async function cargar() {
     + `<br>Último aviso aceptado: ${eventos.length ? `${fechaSeg(eventos[0].recibido)} · ${esc(eventos[0].tipo)}` : 'ninguno'}`
     + `<br>Último aviso rechazado: ${rech ? `${fechaSeg(rech.en)} · ${esc(rech.motivo)}` : 'ninguno'}`;
   $('eventos').innerHTML = eventos.map((e) => `<div class="ev-${esc(e.estado)}">${fecha(e.recibido)} · ${esc(e.tipo)} · ${esc(e.estado)}${e.detalle ? ' · ' + esc(e.detalle) : ''}${e.estado === 'error' || e.estado === 'recibido' ? ` <button class="b-gris" data-evento="${esc(e.id)}" style="padding:2px 8px;font-size:12px">Reprocesar</button>` : ''}</div>`).join('');
+  const serv = new Map(pedidos.flatMap((p) => p.servicios.map((s) => [s.id, s.nombreEs || s.nombre]))), elegido = $('f-servicio').value;
+  $('f-servicio').innerHTML = '<option value="">Todos</option>' + [...serv].sort((a, b) => String(a[1]).localeCompare(String(b[1]), 'es')).map(([id, n]) => `<option value="${esc(id)}">${esc(n)}</option>`).join('');
+  $('f-servicio').value = serv.has(elegido) ? elegido : '';
+  ventas.then((m) => m.pintarVentas(pedidos, d.modo.basePruebas)).catch(() => {});
   pintar();
 }
+
+// Buscar sin tildes ni mayúsculas; los teléfonos y códigos, también sin guiones ni espacios.
+const llano = (t) => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function coincide(p, q) {
+  const campos = [p.id, p.codigo, p.para, p.de, p.comprador.nombre, p.comprador.correo, p.comprador.telefono, p.destinatario && p.destinatario.correo, p.pago && p.pago.paymentIntentId].map(llano);
+  const junto = q.replace(/[\s-]/g, '');
+  return campos.some((c) => c.includes(q) || (junto.length > 3 && c.replace(/[\s-]/g, '').includes(junto)));
+}
+function hace(iso) {
+  const min = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60000)), h = Math.floor(min / 60), d = Math.floor(h / 24);
+  return d ? `hace ${d} día${d === 1 ? '' : 's'}` : h ? `hace ${h} h` : min ? `hace ${min} min` : 'hace un momento';
+}
+// Pedidos SINPE que esperan que alguien revise el pago. Los de tarjeta no: esos los confirma ONVO.
+function pintarSinpe() {
+  const l = pedidos.filter((p) => p.metodo !== 'tarjeta' && p.estado === 'pendiente');
+  const total = l.reduce((t, p) => t + (p.total || 0), 0);
+  const antiguo = l.reduce((a, p) => (!a || p.creado < a.creado ? p : a), null);
+  $('sinpe-pendiente').innerHTML = l.length ? `<div class="aviso resumen-sinpe"><span><b>SINPE por confirmar: ${l.length}</b> · ${colones(total)} · el más antiguo, ${hace(antiguo.creado)}</span><button class="b-gris" id="ver-sinpe">Ver los más antiguos</button></div>` : '';
+}
+$('sinpe-pendiente').addEventListener('click', (e) => {
+  if (e.target.id !== 'ver-sinpe') return;
+  ['f-texto', 'f-edad', 'f-servicio', 'f-pago', 'f-desde', 'f-hasta'].forEach((id) => ($(id).value = ''));
+  $('f-alertas').checked = false; $('f-metodo').value = 'sinpe'; $('f-orden').value = 'antiguos';
+  document.querySelector('[data-f=pendiente]').click();
+});
+const ventas = import('/tarjetas-de-regalo/panel/ventas.mjs');
+ventas.catch(() => ($('ventas').hidden = true)); // si no cargara, el resto del panel sigue igual
 
 const NOMBRE_PAGO = { pendiente_pago: 'Pendiente de pago', procesando: 'Procesando', pagado: 'Pagado', fallido: 'Fallido', cancelado: 'Cancelado', revision: 'En revisión', reembolso_parcial: 'Reembolso parcial', reembolsado: 'Reembolsado', en_disputa: 'En disputa' };
 const NOMBRE_CORREO = { pendiente: 'pendiente', enviado: 'enviado', fallido: 'FALLÓ', omitido_prueba: 'no enviado (prueba sin correo configurado)', revisar: 'INCIERTO (revisar)' };
@@ -237,11 +305,19 @@ const NOMBRE_CORREO = { pendiente: 'pendiente', enviado: 'enviado', fallido: 'FA
 function pintar() {
   const desde = $('f-desde').value, hasta = $('f-hasta').value;
   const diaCR = (iso) => new Date(Date.parse(iso) - 6 * 3600e3).toISOString().slice(0, 10);
-  const lista = pedidos.filter((p) => fijados.has(p.id) || (filtro === 'todos' || p.estado === filtro)
+  const buscado = llano($('f-texto').value.trim()), edad = +$('f-edad').value;
+  // Al escribir en el buscador se busca en todas las pestañas.
+  const lista = pedidos.filter((p) => fijados.has(p.id) || (buscado || filtro === 'todos' || p.estado === filtro)
+    && (!buscado || coincide(p, buscado))
+    && (!edad || Date.now() - Date.parse(p.creado) > edad * 864e5)
+    && (!$('f-servicio').value || p.servicios.some((s) => s.id === $('f-servicio').value))
     && (!$('f-metodo').value || p.metodo === $('f-metodo').value)
     && (!$('f-pago').value || p.estadoPago === $('f-pago').value)
     && (!desde || diaCR(p.creado) >= desde) && (!hasta || diaCR(p.creado) <= hasta)
     && (!$('f-alertas').checked || (p.alertas && p.alertas.length)));
+  const orden = $('f-orden').value;
+  if (orden) lista.sort((a, b) => (orden === 'antiguos' ? Date.parse(a.creado) - Date.parse(b.creado) : (b.total || 0) - (a.total || 0)));
+  pintarSinpe();
   const cuenta = (e) => pedidos.filter((p) => p.estado === e).length;
   document.querySelector('[data-f=pendiente]').textContent = `Por confirmar (${cuenta('pendiente')})`;
   document.querySelector('[data-f=pagado]').textContent = `Emitidas (${cuenta('pagado')})`;
@@ -259,7 +335,7 @@ function pintar() {
         Para <b>${esc(p.para)}</b> · De <b>${esc(p.de)}</b><br>
         Compró: <b>${esc(p.comprador.nombre)}</b> · ${esc(p.comprador.correo)} · <a href="https://wa.me/${esc(p.comprador.telefono.replace(/\D/g, '').replace(/^(?!506)(\d{8})$/, '506$1'))}" target="_blank" rel="noopener" style="color:#cfa03f">WhatsApp ${esc(p.comprador.telefono)}</a>
         ${p.destinatario.correo ? `<br>Tarjeta también para: ${esc(p.destinatario.correo)}` : ''}
-        <br>Pedido creado: ${fecha(p.creado)}
+        <br>Pedido creado: ${fecha(p.creado)} · ${p.estado === 'pendiente' ? `<b>${hace(p.creado)}</b>` : hace(p.creado)}
         ${p.metodo === 'tarjeta' && p.pago ? `<br>ONVO: ${p.pago.paymentIntentId ? `pago <b>${esc(p.pago.paymentIntentId)}</b>` : 'sin pago registrado'} · ${(p.pago.intentos || []).length} intento${(p.pago.intentos || []).length === 1 ? '' : 's'} de pago${p.pago.ultimoError && p.estadoPago !== 'fallido' ? ` · Último error: ${esc(p.pago.ultimoError)}` : ''}` : ''}
         ${p.correoTarjeta ? `<br>Correo de la tarjeta: <b>${NOMBRE_CORREO[p.correoTarjeta.estado] || esc(p.correoTarjeta.estado)}</b>${p.correoTarjeta.enviadoEn ? ' · ' + fecha(p.correoTarjeta.enviadoEn) : ''}${p.correoTarjeta.error ? ' · ' + esc(p.correoTarjeta.error) : ''}` : ''}
         ${p.reembolso ? `<br>Total reembolsado: <b>${colones(p.reembolso.reembolsado / 100)}</b> de ${colones(p.reembolso.monto / 100)}` : ''}
@@ -281,6 +357,9 @@ const ICONO = {
 };
 const icono = (tono) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONO[tono] || ICONO.gris}</svg>`;
 
+// Condiciones con las que se compró esta tarjeta (las anteriores al cambio de diciembre de 2026 no las guardaban).
+const condiciones = (p) => (!p.condiciones ? 'condiciones anteriores (6 meses)' : `${p.condiciones.vigenciaMeses} meses${p.condiciones.unaVisita && p.servicios.length > 1 ? ' · todo en una misma visita' : ''}`);
+
 // Dos indicadores separados: el estado del PAGO y el estado de la TARJETA DE REGALO.
 function estados(p) {
   const ip = p.indicadorPago || { tono: 'gris', titulo: NOMBRE_PAGO[p.estadoPago] || p.estadoPago };
@@ -292,6 +371,7 @@ function estados(p) {
   if (p.estadoPago === 'fallido' && p.pago && p.pago.ultimoError) lineas.push('Motivo: ' + esc(p.pago.ultimoError));
   const lt = [];
   if (p.codigo) lt.push(`Código <b style="display:inline;font-size:inherit">${esc(p.codigo)}</b> · vence ${dia(p.vence)}`);
+  lt.push('Vigencia: ' + esc(condiciones(p)));
   if (p.canjeadoEn) lt.push('Usada el ' + fecha(p.canjeadoEn));
   if (p.modo === 'test' && p.codigo) lt.push('Compra de prueba: no válida en el spa');
   const v = p.validez || {};
@@ -427,7 +507,8 @@ $('lista').addEventListener('click', async (e) => {
   }
 });
 
-['f-metodo', 'f-pago', 'f-desde', 'f-hasta', 'f-alertas'].forEach((id) => $(id).addEventListener('change', () => { fijados.clear(); pintar(); }));
+['f-metodo', 'f-pago', 'f-desde', 'f-hasta', 'f-alertas', 'f-orden', 'f-edad', 'f-servicio'].forEach((id) => $(id).addEventListener('change', () => { fijados.clear(); pintar(); }));
+$('f-texto').addEventListener('input', () => { fijados.clear(); pintar(); });
 $('eventos').addEventListener('click', async (e) => {
   const b = e.target.closest('button[data-evento]');
   if (!b) return;
@@ -454,7 +535,7 @@ function mostrarCodigo(p, verificado) {
   const est = retenida ? `${retenida}: ${esc(v.motivo)}` : sinVerificar ? sinVerificar : { pendiente: 'pago sin confirmar', pagado: '✅ ACTIVA, se puede usar', canjeado: `⛔ YA SE USÓ (${fecha(p.canjeadoEn)})`, cancelado: '⛔ cancelada' }[p.estado];
   const vencida = p.vence && p.vence < new Date(Date.now() - 6 * 3600e3).toISOString().slice(0, 10);
   $('resultado-codigo').innerHTML = `<b>${p.codigo}</b>: ${p.modo === 'test' ? '⚠️ COMPRA DE PRUEBA, no es válida en el spa · ' : ''}${p.modo === 'test' && est.startsWith('✅') ? 'estado: activa' : est}${vencida && p.estado === 'pagado' ? ' · ⚠️ VENCIDA' : ''}<br>
-    ${p.servicios.map((s) => esc(s.nombreEs || s.nombre)).join(' · ')}<br>Para <b>${esc(p.para)}</b> · De <b>${esc(p.de)}</b> · Vence ${dia(p.vence)}`;
+    ${p.servicios.map((s) => esc(s.nombreEs || s.nombre)).join(' · ')}<br>Para <b>${esc(p.para)}</b> · De <b>${esc(p.de)}</b> · Vence ${dia(p.vence)} · ${esc(condiciones(p))}`;
 }
 $('consultar').addEventListener('click', (e) => conCarga(e.currentTarget, 'Consultando…', async () => {
   if (!$('codigo').value.trim()) { $('resultado-codigo').textContent = 'Escribe un código.'; return; }

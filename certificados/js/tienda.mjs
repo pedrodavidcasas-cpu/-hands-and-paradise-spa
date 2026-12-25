@@ -1,5 +1,5 @@
 // Página de compra de tarjetas de regalo (español e inglés, según <html lang>).
-import { maquetar, maquetarMensaje, textoServicios, FUENTES } from '/certificados/js/maquetar.mjs';
+import { maquetar, maquetarMensaje, textoQueCabe, FUENTES } from '/certificados/js/maquetar.mjs';
 import { RESERVA, enlaceWhatsApp } from '/certificados/js/reserva.mjs';
 
 const IDIOMA = document.documentElement.lang === 'en' ? 'en' : 'es';
@@ -262,10 +262,11 @@ async function dibujar() {
   const datos = {
     para: $('para').value.trim() || T.phPara,
     de: $('de').value.trim() || T.phDe,
-    servicios: textoServicios(items()) || T.phServ,
+    servicios: textoQueCabe(diseno, items(), medir) || T.phServ,
     mensaje: $('mensaje').value.trim(),
     codigo: 'HP-·····',
     vence: T.vence,
+    unaVisita: !!cat.unaVisita && elegidos.length > 1,
   };
   ctx.clearRect(0, 0, lienzo.width, lienzo.height);
   ctx.drawImage(img, 0, 0, lienzo.width, lienzo.height);
@@ -313,6 +314,7 @@ $('form').addEventListener('submit', async (e) => {
     comprador: { nombre: $('c-nombre').value, correo: $('c-correo').value, telefono: $('c-tel').value },
     destinatario: { correo: $('d-correo').value },
     web: $('web').value,
+    condiciones: $('condiciones').dataset.condiciones, // la versión que la persona tiene a la vista
   };
   const conMetodo = metodo();
   $('enviar').disabled = true;
