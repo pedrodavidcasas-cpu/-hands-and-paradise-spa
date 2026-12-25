@@ -4,6 +4,7 @@
 // - En producción: Resend (https://resend.com), con RESEND_API_KEY y CORREO_REMITENTE.
 import { writeFile, mkdir } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
+import { enPruebas, buzonesDePrueba } from './entorno.mjs';
 
 export const MODO_CORREO = process.env.RESEND_API_KEY ? 'resend' : 'local';
 const REMITENTE = process.env.CORREO_REMITENTE || 'Hands and Paradise Spa <regalos@handsandparadisespa.com>';
@@ -17,6 +18,8 @@ const carpeta = process.env.CERT_DATOS_DIR
 // distinto responde 409 invalid_idempotent_request; si la primera sigue en curso, 409
 // concurrent_idempotent_requests. Pasadas 24 h la clave se olvida y se enviaría de nuevo.
 export async function enviarCorreo({ para, asunto, html, adjuntos = [], responderA, idempotencia }) {
+  // Fuera de producción nunca sale un correo hacia alguien que no sea un buzón de pruebas.
+  if (enPruebas() && !buzonesDePrueba().has(String(para || '').trim().toLowerCase())) throw new Error('Correo bloqueado: en el entorno de pruebas solo se envía a los buzones de pruebas.');
   if (MODO_CORREO === 'resend') {
     const r = await fetch('https://api.resend.com/emails', {
       method: 'POST',

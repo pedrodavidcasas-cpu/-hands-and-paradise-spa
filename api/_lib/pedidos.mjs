@@ -12,6 +12,7 @@ import { generarPdf, medidor } from './pdf.mjs';
 import * as db from './almacen.mjs';
 import { enviarCorreo, esc } from './correo.mjs';
 import { validez } from './pagos/validez.mjs';
+import { enPruebas } from './entorno.mjs';
 
 const LETRAS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // sin 0/O, 1/I/L
 const aleatorio = (n) => Array.from({ length: n }, () => LETRAS[randomInt(LETRAS.length)]).join('');
@@ -35,9 +36,15 @@ export function dirigirPrueba(correo, destinos = destinosPrueba()) {
   return { para: destinos.principal, redirigido: true };
 }
 // Franja que identifica los correos de prueba (además del asunto y de la marca de agua del PDF).
-export function franjaPrueba(original, redirigido) {
-  return `<div style="margin:0 0 16px;padding:10px 14px;border:2px dashed #b42318;border-radius:8px;background:#fff1f0;color:#b42318;font:700 14px/1.45 Arial,sans-serif;text-align:center">PRUEBA - NO VÁLIDA · TEST - NOT VALID<br><span style="font-weight:400;font-size:12.5px">Compra de prueba (Sandbox de ONVO): esta tarjeta no tiene validez en el spa.${redirigido ? `<br>Destinatario original: ${esc(original)} (redirigido al correo de pruebas)` : ''}</span></div>`;
+export function franjaPrueba(original, redirigido, origen = 'Sandbox de ONVO') {
+  return `<div style="margin:0 0 16px;padding:10px 14px;border:2px dashed #b42318;border-radius:8px;background:#fff1f0;color:#b42318;font:700 14px/1.45 Arial,sans-serif;text-align:center">PRUEBA - NO VÁLIDA · TEST - NOT VALID<br><span style="font-weight:400;font-size:12.5px">Compra de prueba (${origen}): esta tarjeta no tiene validez en el spa.${redirigido ? `<br>Destinatario original: ${esc(original)} (redirigido al correo de pruebas)` : ''}</span></div>`;
 }
+
+// Un pedido es de prueba si se marcó así al crearlo o si estamos fuera de producción (sea cual sea el método).
+export const esDePrueba = (p) => p.modo === 'test' || enPruebas();
+const origenPrueba = (p) => (p.metodo === 'tarjeta' ? 'Sandbox de ONVO' : 'entorno de pruebas');
+// En pruebas no se muestra el número real: así nadie hace un SINPE de verdad por un pedido que no vale.
+export const datosSinpe = (p) => (esDePrueba(p) ? { numero: 'PRUEBA: no pagar', titular: 'Pedido de prueba, sin validez' } : SINPE);
 
 // Montos: ₡64.500 en español, ₡64,500 en inglés (como en cada versión del sitio).
 const monto = (n, idioma) => (idioma === 'en' ? colones(n).replace(/\./g, ',') : colones(n));
@@ -81,7 +88,8 @@ export async function crearPedido(entrada, opciones = {}) {
   const lista = Array.isArray(entrada.servicios) ? entrada.servicios : [];
   const items = [];
   for (const s of lista) {
-    const base = POR_ID[s && s.id];
+    // Solo identificadores propios del catálogo: «constructor» o «__proto__» no son servicios.
+    const base = s && typeof s.id === 'string' && Object.hasOwn(POR_ID, s.id) ? POR_ID[s.id] : null;
     const cantidad = Math.max(1, Math.min(5, parseInt(s && s.cantidad, 10) || 1));
     if (!base || items.some((i) => i.id === base.id)) continue;
     const srv = enIdioma(base, idioma);
@@ -110,6 +118,7 @@ export async function crearPedido(entrada, opciones = {}) {
   if (prueba.some((o) => o.texto.endsWith('…'))) throw new ErrorPedido(E.cabe);
 
   const total = items.reduce((t, i) => t + i.precio * i.cantidad, 0);
+  if (!importeValido(total)) throw new ErrorPedido(E.servicio);
   const datos = {
     estado: 'pendiente',
     creado: new Date().toISOString(),
@@ -123,13 +132,14 @@ export async function crearPedido(entrada, opciones = {}) {
     destinatario: { correo: correoDestino || null },
     metodo,
   };
+  if (metodo === 'sinpe' && enPruebas()) datos.modo = 'test';
   if (metodo === 'tarjeta') {
     datos.modo = opciones.modo === 'live' ? 'live' : 'test';
     // Referencia pública (no adivinable) para que el cliente consulte el estado de SU pago.
     datos.ref = randomBytes(18).toString('base64url');
     datos.pago = { proveedor: 'onvo', estado: 'pendiente', intentos: [] };
   }
-  // Los pedidos de prueba empiezan con T (pagos de Sandbox): nunca se confunden con ventas reales.
+  // Los pedidos de prueba empiezan con T: nunca se confunden con ventas reales.
   const prefijo = datos.modo === 'test' ? 'T' : 'P';
   let pedido;
   for (let i = 0; i < 5 && !pedido; i++) {
@@ -141,6 +151,7 @@ export async function crearPedido(entrada, opciones = {}) {
 
   // Avisos (si fallan, el pedido igual queda creado).
   const T = TEXTOS[idioma];
+  if (esDePrueba(pedido)) { await avisosDePrueba(pedido); return pedido; }
   const avisos = await Promise.allSettled([
     enviarCorreo({ para: comprador.correo, asunto: T.asuntoInstrucciones(pedido), html: correoInstrucciones(pedido), responderA: SPA.correo }),
     enviarCorreo({ para: SPA.correo, asunto: `Nuevo pedido de tarjeta de regalo ${pedido.id} · ${colones(total)}${idioma === 'en' ? ' (inglés)' : ''}`, html: correoAvisoSpa(pedido), responderA: comprador.correo }),
@@ -149,6 +160,26 @@ export async function crearPedido(entrada, opciones = {}) {
 
   return pedido;
 }
+
+const importeValido = (n) => Number.isSafeInteger(n) && n > 0;
+
+// Pedido SINPE de prueba: los mismos dos correos, pero solo a los buzones de pruebas (o a nadie, si faltan).
+async function avisosDePrueba(p) {
+  const destinos = destinosPrueba();
+  if (!destinos.principal) return;
+  const enviar = (correo, asunto, html, redirigir) => {
+    const d = redirigir ? { para: destinos.principal, redirigido: true } : dirigirPrueba(correo, destinos);
+    return enviarCorreo({ para: d.para, asunto: '[PRUEBA - NO VÁLIDA] ' + asunto, html: html.replace('<!--contenido-->', franjaPrueba(correo, d.redirigido, origenPrueba(p))), responderA: destinos.principal });
+  };
+  const r = await Promise.allSettled([
+    enviar(p.comprador.correo, TEXTOS[p.idioma].asuntoInstrucciones(p), correoInstrucciones(p)),
+    enviar(SPA.correo, `Nuevo pedido de tarjeta de regalo ${p.id} · ${colones(p.total)}`, correoAvisoSpa(p), true),
+  ]);
+  r.filter((a) => a.status === 'rejected').forEach((a) => console.error('Correo de prueba no enviado:', a.reason));
+}
+
+// Meses de validez de ESTE pedido: los que tenía al comprarse. Los anteriores no los guardaban y eran 6.
+export const vigenciaDe = (p) => p.condiciones?.vigenciaMeses ?? VIGENCIA_ANTERIOR;
 
 const sumarMeses = (fecha, m) => {
   const d = new Date(fecha);
@@ -163,7 +194,10 @@ export const fechaCorta = (iso, idioma = 'es') => {
   return [`${d}/${m}/${a}`, `${d}/${m}/${a.slice(2)}`];
 };
 
-export const datosTarjeta = (p) => ({ ...p, servicios: p.serviciosTexto, vence: p.vence ? fechaCorta(p.vence, p.idioma) : null, prueba: p.modo === 'test' });
+// La regla de una sola visita solo existe en los pedidos nuevos, y solo importa si hay varios servicios.
+const variosEnUnaVisita = (p) => !!p.condiciones?.unaVisita && p.servicios.length > 1;
+
+export const datosTarjeta = (p) => ({ ...p, servicios: p.serviciosTexto, vence: p.vence ? fechaCorta(p.vence, p.idioma) : null, prueba: esDePrueba(p), unaVisita: variosEnUnaVisita(p) });
 
 // Emite la tarjeta de un pedido UNA sola vez: reserva un código único y pasa el pedido a "pagado"
 // de forma atómica (si dos confirmaciones llegan juntas, solo una gana y la otra libera su código).
@@ -172,7 +206,8 @@ export async function emitirTarjeta(id, { confirmadoPor, cambios = () => ({}), p
   const p0 = await db.obtener(id);
   if (!p0) throw new ErrorPedido('Ese pedido no existe.');
   if (!puede(p0)) return { pedido: p0, emitida: false };
-  const prefijo = p0.modo === 'test' ? 'PRUEBA-' : 'HP-';
+  const prueba = esDePrueba(p0);
+  const prefijo = prueba ? 'PRUEBA-' : 'HP-';
   let codigo;
   for (let i = 0; i < 8 && !codigo; i++) {
     const c = prefijo + aleatorio(5);
@@ -196,6 +231,7 @@ export async function confirmarPago(id, confirmadoPor = 'spa') {
   if (!p) throw new ErrorPedido('Ese pedido no existe.');
   if (p.metodo === 'tarjeta') throw new ErrorPedido('Este pedido es de pago con tarjeta: se confirma solo con ONVO (usa «Verificar pago con ONVO»).');
   if (p.estado !== 'pendiente') throw new ErrorPedido(`Este pedido ya está ${p.estado}.`);
+  if (!importeValido(p.total)) throw new ErrorPedido('Este pedido no tiene un importe válido: no se puede confirmar. Cancélalo y crea uno nuevo.');
   const { pedido, emitida } = await emitirTarjeta(id, { confirmadoPor });
   if (!emitida) throw new ErrorPedido('Otra persona ya confirmó este pedido.');
   await enviarTarjeta(pedido);
@@ -214,7 +250,7 @@ export async function enviarTarjeta(p, { nuevoEnvio = false } = {}) {
   const envio = nuevoEnvio ? (prev.envio || 0) + 1 : prev.envio || 1;
   // Cada "envío" (número) tiene su propia clave de idempotencia y su hora de inicio.
   const primerIntento = nuevoEnvio || !prev.primerIntento ? new Date().toISOString() : prev.primerIntento;
-  const prueba = p.modo === 'test';
+  const prueba = esDePrueba(p);
   const destinos = destinosPrueba();
   const destinoPrueba = destinos.principal;
   const registrar = (cambios) =>
@@ -231,7 +267,7 @@ export async function enviarTarjeta(p, { nuevoEnvio = false } = {}) {
   const preparar = (correo, html) => {
     if (!prueba) return { para: correo, html };
     const d = dirigirPrueba(correo, destinos);
-    return { para: d.para, html: html.replace('<!--contenido-->', franjaPrueba(correo, d.redirigido)) };
+    return { para: d.para, html: html.replace('<!--contenido-->', franjaPrueba(correo, d.redirigido, origenPrueba(p))) };
   };
   const envios = [];
   if (p.destinatario.correo) {
@@ -268,7 +304,7 @@ export async function canjear(codigo, { verificado = false } = {}) {
   const r = await db.modificar(id, (x) => {
     comprobarCanje(x);
     // Después de las reglas, para que en Sandbox también se vea si la tarjeta está suspendida o bloqueada.
-    if (x.modo === 'test') throw new ErrorPedido('Este código es de una compra de PRUEBA: no es válido.');
+    if (esDePrueba(x)) throw new ErrorPedido('Este código es de una compra de PRUEBA: no es válido.');
     if (x.metodo === 'tarjeta' && !verificado) throw new ErrorVerificacion(AVISO_SIN_VERIFICAR);
     return { ...x, estado: 'canjeado', canjeadoEn: new Date().toISOString() };
   });
@@ -379,7 +415,7 @@ function correoInstrucciones(p) {
   return marco(`<h2 style="margin:0 0 8px;font:600 22px Georgia,serif">${T.gracias(p)}</h2>
 <p>${T.recibimos(p)}</p>
 <table style="width:100%;border-collapse:collapse;background:#fbf7ea;border-radius:10px;margin:12px 0">
-${fila(T.filas[0], monto(p.total, p.idioma), true)}${fila(T.filas[1], SINPE.numero, true)}${fila(T.filas[2], esc(SINPE.titular))}${fila(T.filas[3], T.descripcion(p))}
+${fila(T.filas[0], monto(p.total, p.idioma), true)}${fila(T.filas[1], datosSinpe(p).numero, true)}${fila(T.filas[2], esc(datosSinpe(p).titular))}${fila(T.filas[3], T.descripcion(p))}
 </table>
 <p>${T.despues(p)}</p>
 <p style="text-align:center;margin:20px 0">${boton(enlaceWhatsApp(T.waComprobante(p)), T.btnComprobante)}</p>
