@@ -252,7 +252,7 @@ test('catálogo público: precios, duraciones y secciones iguales en español, i
   };
   const es = leer('index.html'), en = leer('en/index.html');
   assert.deepEqual(es, en);
-  assert.deepEqual(es.tarjetas.map((t) => t[0]), ['50 min', '2 h', '2 h', '90 min', '80 min']);
+  assert.deepEqual(es.tarjetas.map((t) => t[0]), ['50 min', '2 h', '2 h', '90 min', '60 min']);
   // Cada servicio suelto de la portada tiene la misma duración y precio que en las tarjetas de regalo.
   const par = (min, p) => min + '·' + p;
   assert.deepEqual(es.precios.map(([m, p]) => par(m, p)).sort(), CATALOGO.filter((s) => s.categoria !== 'Paquetes' && s.id !== 'cubano-50').map((s) => par(s.nombre.match(/\((\d+) min\)$/)[1], s.precio)).sort());

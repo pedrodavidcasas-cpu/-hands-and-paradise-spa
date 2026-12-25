@@ -84,7 +84,7 @@ test('ahorro: solo con la composición confirmada y si existe de verdad', () => 
   assert.deepEqual(COMPOSICION, {}, 'ningún paquete tiene todavía su composición confirmada por el spa');
   for (const s of CATALOGO) assert.equal(ahorro(s.id, CATALOGO), null);
   // Composiciones simuladas, solo para comprobar el cálculo.
-  assert.deepEqual(ahorro('paquete-1', CATALOGO, { 'paquete-1': ['relajante-80', 'limpieza'] }), { individual: 64500, paquete: 60000, ahorro: 4500 });
-  assert.equal(ahorro('paquete-1', CATALOGO, { 'paquete-1': ['relajante-50', 'limpieza'] }), null, 'por separado cuesta menos: no hay ahorro');
+  assert.deepEqual(ahorro('paquete-1', CATALOGO, { 'paquete-1': ['relajante-80', 'limpieza'] }), { individual: 64500, paquete: 50000, ahorro: 14500 });
+  assert.equal(ahorro('paquete-1', CATALOGO, { 'paquete-1': ['acupresion-25', 'limpieza'] }), null, 'por separado cuesta menos: no hay ahorro');
   assert.equal(ahorro('paquete-1', CATALOGO, { 'paquete-1': ['relajante-80', 'no-existe'] }), null);
 });

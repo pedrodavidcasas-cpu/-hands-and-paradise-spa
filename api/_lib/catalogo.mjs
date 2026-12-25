@@ -46,10 +46,12 @@ export const CATALOGO = [
   U('peeling-t35p', 'Faciales', 'Peeling Alta Gama Regenerador (T35P) (60 min)', 'Peeling Regenerador T35P 60 min', 40000, "Premium Regenerating Peel (T35P) (60 min)", "Premium Regenerating Peel 60 min"),
   U('peeling-antioxidante', 'Faciales', 'Peeling Antioxidante e Iluminador (60 min)', 'Peeling Antioxidante 60 min', 25000, "Antioxidant Brightening Peel (60 min)", "Antioxidant Brightening Peel 60 min"),
   U('lifting', 'Faciales', 'Lifting Facial Sin Cirugía (60 min)', 'Lifting Facial Sin Cirugía 60 min', 25000, "Non-Surgical Facial Lift (60 min)", "Non-Surgical Facial Lift 60 min"),
-  S('paquete-1', 'Paquetes', 'Paquete 1: Relajación Total & Facial Profundo (2 h)', 'Paquete Relajación Total & Facial', 60000, "Package 1: Total Relaxation & Deep Facial (2 h)", "Total Relaxation & Facial Package"),
-  S('paquete-2', 'Paquetes', 'Paquete 2: Reductivo (2 h)', 'Paquete Reductivo', 75000, "Package 2: Slimming (2 h)", "Slimming Package"),
-  S('paquete-3', 'Paquetes', 'Paquete 3: Relajación Profunda & Acupresión (90 min)', 'Paquete Relajación & Acupresión', 50000, "Package 3: Deep Relaxation & Acupressure (90 min)", "Deep Relaxation & Acupressure Package"),
-  S('paquete-4', 'Paquetes', 'Paquete 4: Masaje Localizado & Yoga Facial (80 min)', 'Paquete Localizado & Yoga Facial', 45000, "Package 4: Localized Massage & Facial Yoga (80 min)", "Localized Massage & Facial Yoga Package"),
+  // OJO: el id es interno y NO coincide con el número visible desde el cambio de numeración de 2026-12-25.
+  // No se intercambian: una página abierta antes del cambio pediría un paquete distinto del que eligió.
+  S('paquete-2', 'Paquetes', 'Paquete 1: Reductivo (2 h)', 'Paquete Reductivo', 55000, "Package 1: Slimming (2 h)", "Slimming Package"),
+  S('paquete-1', 'Paquetes', 'Paquete 2: Relajación Total & Facial Profundo (2 h)', 'Paquete Relajación Total & Facial', 50000, "Package 2: Total Relaxation & Deep Facial (2 h)", "Total Relaxation & Facial Package"),
+  S('paquete-3', 'Paquetes', 'Paquete 3: Relajación Profunda & Acupresión (90 min)', 'Paquete Relajación & Acupresión', 42000, "Package 3: Deep Relaxation & Acupressure (90 min)", "Deep Relaxation & Acupressure Package"),
+  S('paquete-4', 'Paquetes', 'Paquete 4: Masaje Localizado & Yoga Facial (60 min)', 'Paquete Localizado & Yoga Facial', 30000, "Package 4: Localized Massage & Facial Yoga (60 min)", "Localized Massage & Facial Yoga Package"),
 ];
 
 export const POR_ID = Object.fromEntries(CATALOGO.map((s) => [s.id, s]));

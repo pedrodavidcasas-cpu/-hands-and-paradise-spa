@@ -211,8 +211,8 @@ test('ahorro en el resumen: solo aparece con una composición confirmada y no to
   await js(`import('/certificados/js/recomendaciones.mjs').then((m) => { m.COMPOSICION['paquete-1'] = ['relajante-80', 'limpieza']; })`);
   await marcar('paquete-1');
   await espera(100);
-  assert.equal(await js(`document.querySelector('.ahorro').textContent`), 'Ahorras ₡4.500 frente a ₡64.500 por separado');
-  assert.equal((await js(VISTA)).total, 60000);
+  assert.equal(await js(`document.querySelector('.ahorro').textContent`), 'Ahorras ₡14.500 frente a ₡64.500 por separado');
+  assert.equal((await js(VISTA)).total, 50000);
 });
 
 test('diseño: sin desplazamiento lateral, botones cómodos, etiquetas y teclado, de 320 a 1440 px', { skip: omitir }, async () => {

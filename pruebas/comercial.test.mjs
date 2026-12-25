@@ -29,7 +29,7 @@ test('precio y duraciones: solo cambia lo aprobado respecto al catálogo de prod
   const precios = { 'cubano-50': 33900, 'relajante-50': 28250, 'relajante-80': 39500, 'terapeutico-50': 33900, 'terapeutico-80': 50850, 'deportivo-50': 33900, 'deportivo-80': 50850, 'descontracturante-50': 33900,
     'descontracturante-80': 45200, 'piedras-50': 28250, 'piedras-80': 39500, 'ventosas-50': 28250, 'ventosas-80': 39500, 'drenaje-50': 28250, 'drenaje-80': 39500, 'localizado-25': 16950, 'shiatsu-50': 33900,
     'acupresion-25': 16950, 'reflexologia-25': 16950, 'cuatro-manos-50': 75000, 'cuatro-manos-80': 90000, 'parejas-50': 50000, 'parejas-80': 75000, limpieza: 25000, acne: 25000, bioage: 35000, 'hilos-seda': 25000,
-    despigmentante: 35000, 'peeling-t35p': 40000, 'peeling-antioxidante': 25000, lifting: 25000, 'paquete-1': 60000, 'paquete-2': 75000, 'paquete-3': 50000, 'paquete-4': 45000 };
+    despigmentante: 35000, 'peeling-t35p': 40000, 'peeling-antioxidante': 25000, lifting: 25000, 'paquete-1': 50000, 'paquete-2': 55000, 'paquete-3': 42000, 'paquete-4': 30000 };
   assert.deepEqual(Object.fromEntries(C.CATALOGO.map((s) => [s.id, s.precio])), precios);
   const min = { limpieza: 60, 'hilos-seda': 60, acne: 90, bioage: 60, despigmentante: 60, 'peeling-t35p': 60, 'peeling-antioxidante': 60, lifting: 60, 'cubano-50': 50 };
   for (const [id, m] of Object.entries(min)) for (const l of ['es', 'en']) {
