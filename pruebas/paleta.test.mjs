@@ -11,7 +11,7 @@ const ORIGINALES = new Set([
   '220,184,95', '229,231,235', '233,210,144', '239,230,210', '244,233,201', '244,236,216', '250,204,21', '255,138,122',
   '255,255,255',
 ]);
-const ARCHIVOS = ['index.html', 'en/index.html', 'tarjetas-de-regalo/index.html', 'en/gift-cards/index.html', 'certificados/js/experiencia.mjs', 'css/styles.css'];
+const ARCHIVOS = ['index.html', 'en/index.html', 'tarjetas-de-regalo/index.html', 'en/gift-cards/index.html', 'certificados/js/experiencia.mjs', 'certificados/js/sugerencias.mjs', 'certificados/js/recomendaciones.mjs', 'css/styles.css'];
 const leer = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8').replace(/(href|id)="#?[^"]*"|&#\w+;/g, '');
 function rgb(c) {
   if (c[0] !== '#') return c.match(/\d+/g).slice(0, 3).join(',');

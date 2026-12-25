@@ -148,9 +148,9 @@ for (const i of ['es', 'en']) {
     await ir(PAG[i]);
     assert.equal(await js(`getComputedStyle(document.getElementById('cuenta-msj'), '::before').content`), '"0/220"');
     const largo = ('Ñandú, ¡qué alegría! Gracias por tu cariño y paciencia; disfrútalo muchísimo. ').repeat(4).slice(0, 220);
-    const v = await js(`(async () => { const out = [], m = document.getElementById('mensaje');
+    const v = await js(`(async () => { const out = [], m = document.getElementById('mensaje'), cat = await (await fetch('/api/certificados/catalogo?idioma=${i}')).json();
       const caso = async (t) => { m.value = t; m.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => setTimeout(r, 25)); return { mal: document.getElementById('aviso-msj').classList.contains('mal'), cuenta: document.getElementById('cuenta-msj').textContent }; };
-      for (const b of document.querySelectorAll('.diseno')) { b.click(); await new Promise((r) => setTimeout(r, 120));
+      for (const b of document.querySelectorAll('.diseno')) { b.click(); await Promise.all([new Promise((r) => setTimeout(r, 120)), Object.assign(new Image(), { src: cat.disenos.find((d) => d.id === b.dataset.id).imagen }).decode()]);
         out.push({ id: b.dataset.id, corto: await caso('¡Te quiero!'), saltos: await caso('Uno\\n\\nDos\\nTres'), largo: await caso(${JSON.stringify(largo)}), ancho: await caso('WWWW '.repeat(44)) }); }
       return out; })()`);
     assert.equal(v.length, 8);
