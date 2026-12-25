@@ -32,8 +32,11 @@ export function cifras(pedidos, { desde = '', hasta = '', metodo = '' } = {}) {
   const pendientes = otros.filter((p) => p.estado === 'pendiente' && ['pendiente_pago', 'procesando'].includes(p.estadoPago));
   const servicios = new Map();
   for (const p of ventas) for (const s of p.servicios) {
-    const k = s.nombreEs || s.nombre;
-    servicios.set(k, (servicios.get(k) || 0) + (s.cantidad || 1));
+    // Por identificador: así un cambio de nombre no divide las ventas. Se muestra el nombre del pedido más reciente.
+    const k = s.id || s.nombreEs || s.nombre, x = servicios.get(k) || { nombre: s.nombreEs || s.nombre, creado: '', n: 0 };
+    if (p.creado > x.creado) Object.assign(x, { nombre: s.nombreEs || s.nombre, creado: p.creado });
+    x.n += s.cantidad || 1;
+    servicios.set(k, x);
   }
   return {
     ventas: ventas.length, bruto, reembolsado, despues: bruto - reembolsado, promedio: ventas.length ? Math.round(bruto / ventas.length) : null,
@@ -47,7 +50,7 @@ export function cifras(pedidos, { desde = '', hasta = '', metodo = '' } = {}) {
     sinpePendiente: grupo(pendientes.filter((p) => p.metodo !== 'tarjeta')), enLineaPendiente: grupo(pendientes.filter((p) => p.metodo === 'tarjeta')),
     fallidos: grupo(otros.filter((p) => p.estadoPago === 'fallido')), cancelados: grupo(otros.filter((p) => p.estado === 'cancelado')),
     revision: grupo(otros.filter((p) => p.estadoPago === 'revision')),
-    servicios: [...servicios].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'es')).slice(0, 8),
+    servicios: [...servicios.values()].map((x) => [x.nombre, x.n]).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'es')).slice(0, 8),
     pruebas: pedidos.filter(esPrueba).length,
   };
 }
@@ -73,7 +76,7 @@ export function pintarVentas(pedidos = ultimos, basePruebas = pruebasBase) {
   const lista = (l) => `<dl class="cuentas">${l.map(([t, v]) => `<dt>${esc(t)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
   const avisos = [];
   if (basePruebas) avisos.push('Esta es la base de datos de PRUEBAS: no son ventas reales del spa.');
-  if (pedidos.length >= LIMITE) avisos.push(`El panel carga los ${LIMITE} pedidos más recientes (desde el ${diaCR(Math.min(...pedidos.map((p) => Date.parse(p.creado)))).split('-').reverse().join('/')}). Las cifras no incluyen los anteriores.`);
+  if (pedidos.length >= LIMITE) avisos.push(`Resultados PARCIALES: el panel carga solo los ${LIMITE} pedidos más recientes (desde el ${diaCR(Math.min(...pedidos.map((p) => Date.parse(p.creado)))).split('-').reverse().join('/')}). Las cifras no incluyen los anteriores.`);
   if (c.reembolsoSinImporte) avisos.push(`${c.reembolsoSinImporte} venta(s) con reembolso cuyo importe aún no informó ONVO: los reembolsos pueden ser mayores.`);
   if (c.disputasPerdidas.n) avisos.push(`Disputas perdidas: ${grupo(c.disputasPerdidas)}. No están descontadas arriba.`);
   $('v-cifras').innerHTML = avisos.map((a) => `<div class="aviso">${esc(a)}</div>`).join('')

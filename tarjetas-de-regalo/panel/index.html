@@ -357,6 +357,9 @@ const ICONO = {
 };
 const icono = (tono) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONO[tono] || ICONO.gris}</svg>`;
 
+// Condiciones con las que se compró esta tarjeta (las anteriores al cambio de diciembre de 2026 no las guardaban).
+const condiciones = (p) => (!p.condiciones ? 'condiciones anteriores (6 meses)' : `${p.condiciones.vigenciaMeses} meses${p.condiciones.unaVisita && p.servicios.length > 1 ? ' · todo en una misma visita' : ''}`);
+
 // Dos indicadores separados: el estado del PAGO y el estado de la TARJETA DE REGALO.
 function estados(p) {
   const ip = p.indicadorPago || { tono: 'gris', titulo: NOMBRE_PAGO[p.estadoPago] || p.estadoPago };
@@ -368,6 +371,7 @@ function estados(p) {
   if (p.estadoPago === 'fallido' && p.pago && p.pago.ultimoError) lineas.push('Motivo: ' + esc(p.pago.ultimoError));
   const lt = [];
   if (p.codigo) lt.push(`Código <b style="display:inline;font-size:inherit">${esc(p.codigo)}</b> · vence ${dia(p.vence)}`);
+  lt.push('Vigencia: ' + esc(condiciones(p)));
   if (p.canjeadoEn) lt.push('Usada el ' + fecha(p.canjeadoEn));
   if (p.modo === 'test' && p.codigo) lt.push('Compra de prueba: no válida en el spa');
   const v = p.validez || {};
@@ -531,7 +535,7 @@ function mostrarCodigo(p, verificado) {
   const est = retenida ? `${retenida}: ${esc(v.motivo)}` : sinVerificar ? sinVerificar : { pendiente: 'pago sin confirmar', pagado: '✅ ACTIVA, se puede usar', canjeado: `⛔ YA SE USÓ (${fecha(p.canjeadoEn)})`, cancelado: '⛔ cancelada' }[p.estado];
   const vencida = p.vence && p.vence < new Date(Date.now() - 6 * 3600e3).toISOString().slice(0, 10);
   $('resultado-codigo').innerHTML = `<b>${p.codigo}</b>: ${p.modo === 'test' ? '⚠️ COMPRA DE PRUEBA, no es válida en el spa · ' : ''}${p.modo === 'test' && est.startsWith('✅') ? 'estado: activa' : est}${vencida && p.estado === 'pagado' ? ' · ⚠️ VENCIDA' : ''}<br>
-    ${p.servicios.map((s) => esc(s.nombreEs || s.nombre)).join(' · ')}<br>Para <b>${esc(p.para)}</b> · De <b>${esc(p.de)}</b> · Vence ${dia(p.vence)}`;
+    ${p.servicios.map((s) => esc(s.nombreEs || s.nombre)).join(' · ')}<br>Para <b>${esc(p.para)}</b> · De <b>${esc(p.de)}</b> · Vence ${dia(p.vence)} · ${esc(condiciones(p))}`;
 }
 $('consultar').addEventListener('click', (e) => conCarga(e.currentTarget, 'Consultando…', async () => {
   if (!$('codigo').value.trim()) { $('resultado-codigo').textContent = 'Escribe un código.'; return; }
