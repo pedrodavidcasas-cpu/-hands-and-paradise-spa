@@ -6,7 +6,9 @@
  * Nunca cuentan los pendientes, los fallidos, los cancelados ni las compras de prueba.
  * La fecha de una venta es la de confirmación del pago; un reembolso se resta a la venta a la que pertenece.
  */
-export const LIMITE = 200; // los que devuelve listar() en el servidor
+export const LIMITE = 200; // los que devuelve listarActivos() en el servidor (los archivados van aparte)
+// Fecha desde la que las cifras están completas. No cuentan los que volvieron de «Archivados»: pueden ser más viejos.
+export const masAntiguo = (pedidos) => pedidos.filter((p) => !(p.historialArchivo || []).length).reduce((m, p) => (!m || p.creado < m ? p.creado : m), '');
 
 export const diaCR = (t) => new Date((typeof t === 'number' ? t : Date.parse(t)) - 6 * 3600e3).toISOString().slice(0, 10);
 export function rango(periodo, ahora = Date.now()) {
@@ -60,10 +62,13 @@ const $ = (id) => document.getElementById(id);
 const colones = (n) => '₡' + String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const grupo = (g) => `${g.n} · ${colones(g.total)}`;
-let ultimos = [], pruebasBase = false, periodo = 'mes';
+let ultimos = [], pruebasBase = false, archivados = null, periodo = 'mes';
 
-export function pintarVentas(pedidos = ultimos, basePruebas = pruebasBase) {
-  ultimos = pedidos; pruebasBase = basePruebas;
+// arch: { filas, parcial } con los importes de los archivados; nunca son ventas, pero sí cancelados o fallidos.
+export function pintarVentas(activos = ultimos, basePruebas = pruebasBase, arch = archivados) {
+  ultimos = activos; pruebasBase = basePruebas; archivados = arch;
+  const aparte = new Set(activos.map((p) => p.id));
+  const pedidos = arch ? [...activos, ...arch.filas.filter((p) => !aparte.has(p.id))] : activos;
   const metodo = $('v-metodo').value;
   const fechas = periodo === 'fechas' ? [$('v-desde').value, $('v-hasta').value] : rango(periodo);
   const c = cifras(pedidos, { desde: fechas[0], hasta: fechas[1], metodo });
@@ -76,7 +81,8 @@ export function pintarVentas(pedidos = ultimos, basePruebas = pruebasBase) {
   const lista = (l) => `<dl class="cuentas">${l.map(([t, v]) => `<dt>${esc(t)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
   const avisos = [];
   if (basePruebas) avisos.push('Esta es la base de datos de PRUEBAS: no son ventas reales del spa.');
-  if (pedidos.length >= LIMITE) avisos.push(`Resultados PARCIALES: el panel carga solo los ${LIMITE} pedidos más recientes (desde el ${diaCR(Math.min(...pedidos.map((p) => Date.parse(p.creado)))).split('-').reverse().join('/')}). Las cifras no incluyen los anteriores.`);
+  if (activos.length >= LIMITE) avisos.push(`Resultados PARCIALES: el panel carga solo los ${LIMITE} pedidos más recientes (desde el ${diaCR(masAntiguo(activos) || Date.now()).split('-').reverse().join('/')}). Las cifras no incluyen los anteriores.`);
+  if (arch?.parcial) avisos.push('Hay muchos pedidos archivados: los cancelados y fallidos más antiguos no están sumados. Las ventas no cambian.');
   if (c.reembolsoSinImporte) avisos.push(`${c.reembolsoSinImporte} venta(s) con reembolso cuyo importe aún no informó ONVO: los reembolsos pueden ser mayores.`);
   if (c.disputasPerdidas.n) avisos.push(`Disputas perdidas: ${grupo(c.disputasPerdidas)}. No están descontadas arriba.`);
   $('v-cifras').innerHTML = avisos.map((a) => `<div class="aviso">${esc(a)}</div>`).join('')

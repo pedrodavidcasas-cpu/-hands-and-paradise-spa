@@ -64,6 +64,28 @@ test('sin buzón de pruebas configurado no se envía nada, pero el flujo se pued
   } finally { process.env.ONVO_CORREO_PRUEBAS = antes; }
 });
 
+test('Preview: el resultado del aviso se guarda y el reenvío sale solo al buzón de pruebas; sin buzón no se intenta', async () => {
+  sim.correo.fallar = true;
+  let p;
+  try { p = await P.crearPedido(entrada()); } finally { sim.correo.fallar = false; }
+  assert.equal((await db.obtener(p.id)).avisoSpa.estado, 'incierto');
+  const n0 = sim.correo.enviados.length;
+  const r = await post(admin, { accion: 'reenviar_aviso', id: p.id });
+  assert.equal(r.d.pedido.aviso.estado, 'aceptado');
+  assert.equal(sim.correo.enviados.length, n0 + 1);
+  const c = sim.correo.enviados.at(-1);
+  assert.equal(c.para, 'pruebas@example.com'); assert.match(c.asunto, /^\[PRUEBA - NO VÁLIDA\] 🔔/);
+  assert.match(c.html, /https:\/\/x-abc\.vercel\.app\/tarjetas-de-regalo\/panel/);
+  const antes = process.env.ONVO_CORREO_PRUEBAS;
+  delete process.env.ONVO_CORREO_PRUEBAS;
+  try {
+    const s = await P.crearPedido(entrada());
+    assert.equal((await db.obtener(s.id)).avisoSpa.estado, 'omitido_prueba');
+    assert.equal((await post(admin, { accion: 'reenviar_aviso', id: s.id })).status, 400);
+    assert.equal(sim.correo.enviados.length, n0 + 1);
+  } finally { process.env.ONVO_CORREO_PRUEBAS = antes; }
+});
+
 test('producción: nada de esto se activa', async () => {
   const { enPruebas } = await import('../api/_lib/entorno.mjs');
   assert.deepEqual([enPruebas({ VERCEL: '1', VERCEL_ENV: 'production' }), enPruebas({}), enPruebas({ VERCEL: '1' }), enPruebas({ VERCEL_ENV: 'development' })], [false, false, true, true]);

@@ -12,7 +12,10 @@ import { generarPdf, medidor } from './pdf.mjs';
 import * as db from './almacen.mjs';
 import { enviarCorreo, esc } from './correo.mjs';
 import { validez } from './pagos/validez.mjs';
-import { enPruebas } from './entorno.mjs';
+import { log } from './pagos/registro.mjs';
+import { esIncierto, motivoError, situacionAviso, motivoNoReenviable } from './aviso-sinpe.mjs';
+import { enPruebas, urlSitio } from './entorno.mjs';
+import { motivoNoArchivable, marcarArchivado, quitarArchivado } from './archivo.mjs';
 
 const LETRAS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // sin 0/O, 1/I/L
 const aleatorio = (n) => Array.from({ length: n }, () => LETRAS[randomInt(LETRAS.length)]).join('');
@@ -141,6 +144,7 @@ export async function crearPedido(entrada, opciones = {}) {
     condiciones: { ...CONDICIONES }, // las que vio al comprar: valen para siempre en este pedido
   };
   if (metodo === 'sinpe' && enPruebas()) datos.modo = 'test';
+  if (metodo === 'sinpe') datos.avisoSpa = { estado: 'pendiente', intentos: 0, ultimoIntento: datos.creado };
   if (metodo === 'tarjeta') {
     datos.modo = opciones.modo === 'live' ? 'live' : 'test';
     // Referencia pública (no adivinable) para que el cliente consulte el estado de SU pago.
@@ -159,31 +163,68 @@ export async function crearPedido(entrada, opciones = {}) {
 
   // Avisos (si fallan, el pedido igual queda creado).
   const T = TEXTOS[idioma];
-  if (esDePrueba(pedido)) { await avisosDePrueba(pedido); return pedido; }
-  const avisos = await Promise.allSettled([
-    enviarCorreo({ para: comprador.correo, asunto: T.asuntoInstrucciones(pedido), html: correoInstrucciones(pedido), responderA: SPA.correo }),
-    enviarCorreo({ para: SPA.correo, asunto: `Nuevo pedido de tarjeta de regalo ${pedido.id} · ${colones(total)}${idioma === 'en' ? ' (inglés)' : ''}`, html: correoAvisoSpa(pedido), responderA: comprador.correo }),
+  const [cliente] = await Promise.allSettled([
+    esDePrueba(pedido) ? instruccionesDePrueba(pedido)
+      : enviarCorreo({ para: comprador.correo, asunto: T.asuntoInstrucciones(pedido), html: correoInstrucciones(pedido), responderA: SPA.correo }),
+    enviarAviso(pedido),
   ]);
-  avisos.filter((a) => a.status === 'rejected').forEach((a) => console.error('Correo no enviado:', a.reason));
+  if (cliente.status === 'rejected') log('instrucciones_sinpe_fallidas', { pedido: pedido.id, error: motivoError(cliente.reason) });
 
   return pedido;
 }
 
+const asuntoAvisoSpa = (p) => `🔔 Nuevo pedido SINPE pendiente de verificación · ${p.id}`;
+
+// Aviso al spa de un pedido SINPE: lo envía y guarda el resultado en el pedido (solo toca `avisoSpa`).
+// Siempre la MISMA clave de idempotencia y el mismo contenido, también al reenviar: si uno anterior sí había
+// salido, Resend responde con el original y no manda otro. Si Resend falla un momento, se intenta una vez más.
+async function enviarAviso(p) {
+  const previo = situacionAviso(p);
+  let dudoso = previo.estado === 'incierto';
+  let r = { estado: 'omitido_prueba', idResend: null, error: null };
+  const correo = correoParaSpa(p);
+  for (let i = 0; correo && i < 2; i++) {
+    try {
+      const e = await enviarCorreo(correo);
+      r = { estado: e.aceptado ? 'aceptado' : 'omitido_prueba', idResend: e.id, error: null };
+      break;
+    } catch (e) {
+      dudoso ||= esIncierto(e); // un rechazo posterior no aclara si salió el intento dudoso
+      r = { estado: dudoso ? 'incierto' : 'fallido', idResend: null, error: motivoError(e) };
+      if (i || !(e.estado >= 500 || e.estado === 429)) break;
+      await new Promise((ok) => setTimeout(ok, 600));
+    }
+  }
+  log('aviso_sinpe', { pedido: p.id, estado: r.estado, ...(r.error ? { error: r.error } : {}) });
+  const ahora = new Date().toISOString();
+  // Si no se pudiera guardar, el pedido sigue igual y el aviso queda «pendiente» → incierto a los 2 minutos.
+  return db.modificar(p.id, (x) => (x.avisoSpa ? { ...x, avisoSpa: { ...r, intentos: (x.avisoSpa.intentos || 0) + 1, ultimoIntento: ahora, ...(r.estado === 'incierto' ? { inciertoDesde: x.avisoSpa.inciertoDesde || x.avisoSpa.ultimoIntento } : {}) } } : null))
+    .catch((e) => { log('aviso_sinpe_sin_guardar', { pedido: p.id, error: e.message }); return null; });
+}
+
+// Botón del panel: repite SOLO el aviso interno. No confirma, no emite, no crea pedidos ni escribe al cliente.
+export async function reenviarAviso(id) {
+  const p = await db.obtener(id);
+  if (!p) throw new ErrorPedido('Ese pedido no existe.');
+  const motivo = motivoNoReenviable(p);
+  if (motivo) throw new ErrorPedido(`No se reenvía el aviso: ${motivo}.`);
+  return (await enviarAviso(p)) || db.obtener(id);
+}
+
 const importeValido = (n) => Number.isSafeInteger(n) && n > 0;
 
-// Pedido SINPE de prueba: los mismos dos correos, pero solo a los buzones de pruebas (o a nadie, si faltan).
-async function avisosDePrueba(p) {
+// Fuera de producción los dos correos van solo a los buzones de pruebas (o a nadie, si faltan).
+const correoDePrueba = (p, original, d, principal, resto) => ({ ...resto, para: d.para, asunto: '[PRUEBA - NO VÁLIDA] ' + resto.asunto, html: resto.html.replace('<!--contenido-->', franjaPrueba(original, d.redirigido, origenPrueba(p))), responderA: principal });
+async function instruccionesDePrueba(p) {
   const destinos = destinosPrueba();
   if (!destinos.principal) return;
-  const enviar = (correo, asunto, html, redirigir) => {
-    const d = redirigir ? { para: destinos.principal, redirigido: true } : dirigirPrueba(correo, destinos);
-    return enviarCorreo({ para: d.para, asunto: '[PRUEBA - NO VÁLIDA] ' + asunto, html: html.replace('<!--contenido-->', franjaPrueba(correo, d.redirigido, origenPrueba(p))), responderA: destinos.principal });
-  };
-  const r = await Promise.allSettled([
-    enviar(p.comprador.correo, TEXTOS[p.idioma].asuntoInstrucciones(p), correoInstrucciones(p)),
-    enviar(SPA.correo, `Nuevo pedido de tarjeta de regalo ${p.id} · ${colones(p.total)}`, correoAvisoSpa(p), true),
-  ]);
-  r.filter((a) => a.status === 'rejected').forEach((a) => console.error('Correo de prueba no enviado:', a.reason));
+  await enviarCorreo(correoDePrueba(p, p.comprador.correo, dirigirPrueba(p.comprador.correo, destinos), destinos.principal, { asunto: TEXTOS[p.idioma].asuntoInstrucciones(p), html: correoInstrucciones(p) }));
+}
+function correoParaSpa(p) {
+  const correo = { para: SPA.correo, asunto: asuntoAvisoSpa(p), html: correoAvisoSpa(p), responderA: p.comprador.correo, idempotencia: `aviso-sinpe-${p.id}` };
+  if (!esDePrueba(p)) return correo;
+  const { principal } = destinosPrueba();
+  return principal ? correoDePrueba(p, SPA.correo, { para: principal, redirigido: true }, principal, correo) : null;
 }
 
 // Meses de validez de ESTE pedido: los que tenía al comprarse. Los anteriores no los guardaban y eran 6.
@@ -344,9 +385,37 @@ export async function autorizarCanje(id, huella) {
   return r;
 }
 
+// Cancelar y archivar es UNA sola escritura: o pasan las dos cosas o ninguna. Si queda algo financiero sin resolver
+// (p. ej. un pago procesándose), se cancela igual que siempre pero sigue a la vista.
 export async function cancelar(id) {
-  const r = await db.actualizar(id, 'pendiente', { estado: 'cancelado', canceladoEn: new Date().toISOString() });
+  const r = await db.modificar(id, (p) => {
+    if (p.estado !== 'pendiente') return null;
+    const cancelado = { ...p, estado: 'cancelado', canceladoEn: new Date().toISOString() };
+    return motivoNoArchivable(cancelado) ? cancelado : marcarArchivado(cancelado, 'cancelado');
+  });
   if (!r) throw new ErrorPedido('Solo se pueden cancelar pedidos pendientes.');
+  return r;
+}
+
+// Las reglas se comprueban dentro del cambio atómico, con el pedido recién leído.
+export async function archivar(id) {
+  const r = await db.modificar(id, (p) => {
+    if (p.archivado) throw new ErrorPedido('Este pedido ya está archivado.');
+    const motivo = motivoNoArchivable(p);
+    if (motivo) throw new ErrorPedido(`Este pedido no se puede archivar: ${motivo}.`);
+    return marcarArchivado(p, 'manual');
+  });
+  if (!r) throw new ErrorPedido('Ese pedido no existe.');
+  return r;
+}
+
+// Solo quita la marca: el pedido vuelve a la lista con el mismo estado que tenía.
+export async function restaurar(id) {
+  const r = await db.modificar(id, (p) => {
+    if (!p.archivado) throw new ErrorPedido('Este pedido no está archivado.');
+    return quitarArchivado(p);
+  });
+  if (!r) throw new ErrorPedido('Ese pedido no existe.');
   return r;
 }
 
@@ -451,9 +520,16 @@ ${fila(T.filas[0], monto(p.total, p.idioma), true)}${fila(T.filas[1], datosSinpe
 }
 
 function correoAvisoSpa(p) {
-  return marco(`<h2 style="margin:0 0 8px;font:600 20px Georgia,serif">Nuevo pedido ${p.id}</h2>
-<p><b>${colones(p.total)}</b> por SINPE Móvil. Cuando llegue el pago, confírmalo en el panel de tarjetas de regalo para que se envíe la tarjeta.</p>
-<ul style="padding-left:18px">${listaServicios(p, 'nombreEs', 'es')}</ul>
+  const fila = (k, v) => `<tr><td style="padding:8px 14px;vertical-align:top">${k}</td><td style="padding:8px 14px;font-weight:bold">${v}</td></tr>`;
+  const cuando = new Date(p.creado).toLocaleString('es-CR', { timeZone: 'America/Costa_Rica', dateStyle: 'long', timeStyle: 'short' });
+  return marco(`<h2 style="margin:0 0 8px;font:600 20px Georgia,serif">Nuevo pedido SINPE ${p.id}</h2>
+<p>Se ha registrado una solicitud de compra mediante SINPE Móvil. <b>Comprueba que el dinero haya sido recibido antes de confirmar el pedido.</b></p>
+<table style="width:100%;border-collapse:collapse;background:#fbf7ea;border-radius:10px;margin:12px 0">
+${fila('Número de pedido', p.id)}${fila('Comprador', esc(p.comprador.nombre))}${fila('Importe', colones(p.total))}${fila('Fecha y hora', esc(cuando))}${fila('Estado', 'Pendiente de verificación')}
+</table>
+<p style="margin-bottom:4px"><b>Servicios</b></p>
+<ul style="padding-left:18px;margin-top:0">${listaServicios(p, 'nombreEs', 'es')}</ul>
+<p style="text-align:center;margin:20px 0"><a href="${urlSitio()}/tarjetas-de-regalo/panel/#pedido=${p.id}" style="display:inline-block;background:#cfa03f;color:#0b0b0a;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:999px">Revisar pedido en el panel</a></p>
 <p>Para: <b>${esc(p.para)}</b><br>De: <b>${esc(p.de)}</b><br>Diseño: ${esc(disenoPorId(p.diseno)?.nombre)}${p.idioma === 'en' ? ' (tarjeta en inglés)' : ''}</p>
 <p>Comprador: ${esc(p.comprador.nombre)} · ${esc(p.comprador.correo)} · WhatsApp ${esc(p.comprador.telefono)}${p.destinatario.correo ? `<br>Enviar la tarjeta a: ${esc(p.destinatario.correo)}` : ''}</p>`);
 }

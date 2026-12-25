@@ -2,9 +2,9 @@
 // GET  /api/certificados/admin              → lista de pedidos
 // GET  /api/certificados/admin?pdf=<id>     → PDF de un pedido pagado (para ver o reimprimir)
 // POST /api/certificados/admin {accion, id|codigo}
-//      accion: confirmar | cancelar | reenviar | canjear | consultar | conciliar | autorizar_canje | reprocesar_evento
-import { listar, obtener, claveCrear, claveBorrar } from '../_lib/almacen.mjs';
-import { confirmarPago, cancelar, autorizarCanje, enviarTarjeta, datosTarjeta, ErrorPedido, ErrorVerificacion } from '../_lib/pedidos.mjs';
+//      accion: confirmar | cancelar | reenviar | reenviar_aviso | archivar | restaurar | archivados | canjear | consultar | conciliar | autorizar_canje | reprocesar_evento
+import { listarActivos, listarArchivados, modificar, obtener, claveCrear, claveBorrar } from '../_lib/almacen.mjs';
+import { confirmarPago, cancelar, archivar, restaurar, reenviarAviso, autorizarCanje, enviarTarjeta, datosTarjeta, ErrorPedido, ErrorVerificacion } from '../_lib/pedidos.mjs';
 import { generarPdf } from '../_lib/pdf.mjs';
 import { json, leerJson, verificarClave, respuestaAlmacen } from '../_lib/http.mjs';
 import { MODO_ALMACEN, NOMBRE_ALMACEN, ALMACEN_PREVIEW } from '../_lib/almacen.mjs';
@@ -12,6 +12,8 @@ import { MODO_CORREO } from '../_lib/correo.mjs';
 import { ErrorOnvo } from '../_lib/pagos/onvo.mjs';
 import { indicadorPago, indicadorTarjeta } from '../_lib/pagos/indicador.mjs';
 import { validez, movimientos } from '../_lib/pagos/validez.mjs';
+import { situacionAviso } from '../_lib/aviso-sinpe.mjs';
+import { motivoNoArchivable, avisoArchivo, filtroArchivados } from '../_lib/archivo.mjs';
 import { conciliarPedido, canjearVerificado, consultarCodigo, certificadoRetenido, estadoVisible, motivoSinConsulta, ultimoRechazo, alertas, listarEventos, reprocesarEvento, configuracion } from '../_lib/pagos-tarjetas.mjs';
 
 // Pedido tal como lo muestra el panel (con el estado del pago y las alertas ya calculados).
@@ -20,8 +22,49 @@ const vista = (p) => {
   const q = { ...p, metodo: p.metodo || 'sinpe' };
   const estadoPago = estadoVisible(q);
   const { reembolsado, monto } = movimientos(q);
-  return { ...q, sinConsulta: motivoSinConsulta(q), reembolso: reembolsado ? { reembolsado, monto } : null, estadoPago, alertas: alertas(q), indicadorPago: indicadorPago(q, estadoPago), indicadorTarjeta: indicadorTarjeta(q), validez: validez(q) };
+  const aviso = avisoArchivo(q);
+  return { ...q, sinConsulta: motivoSinConsulta(q), reembolso: reembolsado ? { reembolsado, monto } : null, estadoPago, alertas: [...(aviso?.alerta ? [aviso.texto] : []), ...alertas(q)], notaArchivo: aviso && !aviso.alerta ? aviso.texto : null, noArchivable: motivoNoArchivable(q), aviso: situacionAviso(q), indicadorPago: indicadorPago(q, estadoPago), indicadorTarjeta: indicadorTarjeta(q), validez: validez(q) };
 };
+
+// Archivados: consulta aparte, solo cuando alguien abre la pestaña. Cada petición revisa como mucho MAX_REVISAR
+// pedidos; si la búsqueda no encontró suficientes, `siguiente` dice desde dónde continuar («Cargar más»).
+const PAGINA = 20, LOTE = 100, MAX_REVISAR = 400;
+async function buscarArchivados(b) {
+  const filtro = b.filtro && typeof b.filtro === 'object' ? b.filtro : {};
+  const coincide = filtroArchivados(filtro), hayFiltro = Object.values(filtro).some(Boolean);
+  let desde = Math.max(0, parseInt(b.desde, 10) || 0), revisados = 0, fin = false;
+  const pedidos = [];
+  while (!fin && pedidos.length < PAGINA && revisados < MAX_REVISAR) {
+    const r = await listarArchivados(desde, hayFiltro ? LOTE : PAGINA + 1);
+    let leidos = 0;
+    for (const p of r.pedidos) {
+      if (pedidos.length === PAGINA) break;
+      leidos++; revisados++;
+      // Un cambio hecho por una versión anterior del sitio no revisaba la marca: aquí se corrige y vuelve a la lista.
+      if (motivoNoArchivable(p)) { await modificar(p.id, (x) => x); continue; }
+      desde++;
+      if (coincide(p)) pedidos.push(vista(p));
+    }
+    fin = r.siguiente === null && leidos === r.pedidos.length;
+  }
+  return { pedidos, siguiente: fin ? null : desde };
+}
+
+// Para que las estadísticas sigan contando los cancelados y fallidos archivados: solo los campos que se suman,
+// nunca datos del cliente. Se pide al abrir «Ventas». desde: fecha del pedido activo más antiguo que ve el panel.
+const MAX_CIFRAS = 1000;
+async function cifrasArchivados(desde) {
+  const filas = [];
+  let sig = 0, vistos = 0;
+  while (sig !== null && vistos < MAX_CIFRAS) {
+    const r = await listarArchivados(sig, 200);
+    vistos += r.pedidos.length; sig = r.siguiente;
+    for (const p of r.pedidos) if (!desde || p.creado >= desde) filas.push({ id: p.id, creado: p.creado, estado: p.estado, metodo: p.metodo || 'sinpe', modo: p.modo, total: p.total, servicios: [], estadoPago: estadoVisible({ ...p, metodo: p.metodo || 'sinpe' }) });
+    // Se archivan después de crearse: a partir de aquí todos son anteriores al periodo que ve el panel.
+    if (desde && r.pedidos.length && r.pedidos.at(-1).archivado.en < desde) sig = null;
+  }
+  return { filas, parcial: sig !== null };
+}
 
 // Una sola acción a la vez por pedido (doble clic, dos pestañas o dos personas en el panel).
 // Las operaciones ya son seguras ante concurrencia (código y emisión atómicos); esto además evita
@@ -54,7 +97,7 @@ async function ver(req) {
     });
   }
   const cfg = configuracion();
-  const pedidos = (await listar()).map(vista);
+  const pedidos = (await listarActivos()).map(vista);
   const [eventos, rechazado] = await Promise.all([listarEventos(40).catch(() => []), ultimoRechazo().catch(() => null)]);
   return json({
     pedidos,
@@ -78,6 +121,11 @@ export async function POST(req) {
         return json({ pedido: vista(await obtener(b.id)) }); // releído: incluye el resultado del correo
       }
       case 'cancelar': return json({ pedido: vista(await conBloqueo(b.id, () => cancelar(b.id))) });
+      case 'reenviar_aviso': return json({ pedido: vista(await conBloqueo(b.id, () => reenviarAviso(b.id))) });
+      case 'archivar': return json({ pedido: vista(await conBloqueo(b.id, () => archivar(b.id))) });
+      case 'restaurar': return json({ pedido: vista(await conBloqueo(b.id, () => restaurar(b.id))) });
+      case 'archivados': return json(await buscarArchivados(b));
+      case 'archivados_cifras': return json(await cifrasArchivados(typeof b.desde === 'string' ? b.desde : ''));
       case 'canjear': return json({ pedido: vista(await canjearVerificado(b.codigo)) });
       case 'autorizar_canje': return json({ pedido: vista(await conBloqueo(b.id, () => autorizarCanje(b.id, b.huella))) });
       case 'reenviar': return await conBloqueo(b.id, async () => {

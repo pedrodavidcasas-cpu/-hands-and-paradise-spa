@@ -89,7 +89,20 @@ div.alertas{padding-left:12px}
 select{background:var(--ink);border:1px solid rgba(207,160,63,.35);border-radius:9px;color:var(--txt);font:inherit}
 .eventos{font:12.5px/1.5 ui-monospace,Consolas,monospace;color:var(--suave);max-height:320px;overflow:auto}
 .eventos div{padding:4px 0;border-bottom:1px dashed rgba(255,255,255,.07)}
-.ev-error{color:var(--rojo)}.ev-procesado{color:var(--verde)}
+.ev-rojo{color:#ff8a7a}.ev-verde{color:#4ade80}.ev-naranja{color:#fb923c}.ev-azul{color:#7cc4ff}.ev-morado{color:#c4b5fd}.ev-amarillo{color:#facc15}
+.eventos code{opacity:.65}
+.linea{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0 0 12px;font-size:14px}
+.linea dt{color:var(--suave)}.linea dd{margin:0}
+@media (max-width:640px){.linea{grid-template-columns:1fr;gap:0}.linea dd{margin-bottom:8px}}
+.nota{background:#1f1d1b;color:#d6cfc2;border-radius:9px;padding:8px 12px;font-size:13.5px;margin:0 0 10px}
+
+.nota button{margin-top:6px}
+.mas{margin:0 0 10px;font-size:14px}
+.mas>summary{cursor:pointer;color:var(--suave);padding:6px 0;text-decoration:underline;text-underline-offset:3px}
+.mas .det{margin:0;overflow-wrap:anywhere}
+#mas-filtros{margin-bottom:12px}#mas-filtros .filtros2{margin:8px 0 0}
+@media (max-width:640px){button{min-height:42px}.filtros .fila{display:grid;grid-template-columns:1fr 1fr;width:100%}.filtros .fila .b-sec{grid-column:1/-1}.eventos button{min-height:36px}}
+.filtros .b-sec[aria-pressed=true]{text-decoration:none}
 /* Ventas */
 @media (max-width:640px){.filtros2,#v-fechas:not([hidden]){display:grid;grid-template-columns:1fr 1fr}#v-fechas{grid-column:1/-1;gap:8px}.filtros2 label:not(:has([type=checkbox])){display:grid;gap:3px;min-width:0}.filtros2 select,.filtros2 input:not([type=checkbox]){width:100%;max-width:none!important;min-width:0;min-height:40px}}
 #ventas summary{cursor:pointer;font:600 16px system-ui;color:var(--oro3);min-height:28px}
@@ -160,11 +173,13 @@ select{background:var(--ink);border:1px solid rgba(207,160,63,.35);border-radius
           <button class="b-gris" data-f="pagado">Emitidas</button>
           <button class="b-gris" data-f="canjeado">Usadas</button>
           <button class="b-gris" data-f="todos">Todos</button>
+          <button class="b-sec" data-f="archivados" aria-pressed="false">Archivados</button>
         </div>
       </div>
+      <div id="gestion">
       <div id="sinpe-pendiente"></div>
       <input type="search" class="buscador" id="f-texto" placeholder="Buscar por pedido, código, nombre, correo o teléfono" aria-label="Buscar pedidos" autocomplete="off">
-      <div class="filtros2">
+      <details class="mas" id="mas-filtros"><summary>Filtros y orden <span id="n-filtros"></span></summary><div class="filtros2">
         <label>Ordenar <select id="f-orden"><option value="">Más recientes</option><option value="antiguos">Más antiguos</option><option value="importe">Mayor importe</option></select></label>
         <label>Antigüedad <select id="f-edad"><option value="">Cualquiera</option><option value="1">Más de 1 día</option><option value="3">Más de 3 días</option><option value="7">Más de 7 días</option></select></label>
         <label>Servicio <select id="f-servicio" style="max-width:220px"><option value="">Todos</option></select></label>
@@ -173,14 +188,31 @@ select{background:var(--ink);border:1px solid rgba(207,160,63,.35);border-radius
         <label>Desde <input type="date" id="f-desde"></label>
         <label>Hasta <input type="date" id="f-hasta"></label>
         <label><input type="checkbox" id="f-alertas"> Solo con alertas</label>
-      </div>
+      </div></details>
       <div id="lista"></div>
+      </div>
+      <div id="archivo" hidden>
+        <p class="det" style="margin-top:0">Pedidos cancelados, rechazados y fallidos que ya no necesitan atención. No se borran: aquí se pueden consultar o restaurar.</p>
+        <input type="search" class="buscador" id="a-texto" placeholder="Buscar en archivados por pedido, nombre, correo o teléfono" aria-label="Buscar en archivados" autocomplete="off">
+        <div class="filtros2">
+          <label>Tipo <select id="a-tipo"><option value="">Todos</option><option value="cancelado">Cancelados</option><option value="fallido">Rechazados o fallidos</option></select></label>
+          <label>Método <select id="a-metodo"><option value="">Todos</option><option value="sinpe">SINPE Móvil</option><option value="tarjeta">Tarjeta (ONVO)</option></select></label>
+          <label>Creado desde <input type="date" id="a-desde"></label>
+          <label>Hasta <input type="date" id="a-hasta"></label>
+        </div>
+        <div id="lista-archivados" aria-live="polite"></div>
+        <button class="b-gris" id="a-mas" hidden>Cargar más</button>
+      </div>
     </section>
 
     <section class="caja" id="caja-eventos" hidden>
-      <h2>Avisos recibidos de ONVO (webhook)</h2>
-      <div id="diagnostico" class="det" style="margin-bottom:10px"></div>
-      <div id="eventos" class="eventos"></div>
+      <h2>Estado de pagos en línea</h2>
+      <dl class="linea" id="resumen-onvo"></dl>
+      <button class="b-gris" id="ver-detalles" aria-expanded="false" aria-controls="detalles-onvo">Ver más detalles</button>
+      <div id="detalles-onvo" hidden>
+        <div id="diagnostico" class="det"></div>
+        <div id="eventos" class="eventos"></div>
+      </div>
     </section>
   </div>
 </main>
@@ -200,7 +232,11 @@ let onvo = {};
 const ocupados = new Map(); // id de pedido → acción en curso (los botones de ese pedido quedan desactivados)
 const resultados = {};      // id de pedido → último resultado mostrado dentro de la tarjeta del pedido
 const fijados = new Set();  // pedidos que siguen visibles tras una acción aunque cambien de pestaña
-const TEXTO_OCUPADO = { conciliar: 'Verificando con ONVO…', confirmar: 'Confirmando…', cancelar: 'Cancelando…', reenviar: 'Reenviando…', autorizar_canje: 'Autorizando…', pdf: 'Abriendo…' };
+const abiertos = new Set();  // pedidos con «Más detalles» desplegado
+const arch = { pedidos: [], siguiente: 0, cargado: false, turno: 0, cifras: null };
+let T = null; // textos en español (textos.mjs)
+const textos = import('/tarjetas-de-regalo/panel/textos.mjs');
+const TEXTO_OCUPADO = { reenviar_aviso: 'Reenviando…', archivar: 'Archivando…', restaurar: 'Restaurando…', conciliar: 'Verificando con ONVO…', confirmar: 'Confirmando…', cancelar: 'Cancelando…', reenviar: 'Reenviando…', autorizar_canje: 'Autorizando…', pdf: 'Abriendo…' };
 
 const ESPERA_MAX = 45000; // si el servidor no contesta en 45 s, se avisa en vez de quedarse esperando
 async function api(metodo, cuerpo) {
@@ -246,31 +282,103 @@ async function conCarga(boton, texto, fn) {
 
 async function cargar() {
   const d = await api('GET');
+  T ||= await textos;
   pedidos = d.pedidos;
   eventos = d.eventos || [];
   onvo = d.onvo || {};
   $('modo').innerHTML = d.modo.correo === 'local' || d.modo.almacen === 'local'
     ? `<div class="aviso">Modo de prueba local: ${d.modo.correo === 'local' ? 'los correos NO se envían (se guardan en la carpeta .datos/correos)' : ''}${d.modo.correo === 'local' && d.modo.almacen === 'local' ? ' y ' : ''}${d.modo.almacen === 'local' ? 'los pedidos se guardan en .datos/certificados.json' : ''}.</div>` : '';
-  if (d.modo.basePruebas) $('modo').innerHTML += `<div class="aviso">Base de datos de <b>PRUEBAS</b> (Preview): aquí no están los pedidos reales del spa.</div>`;
-  if (onvo.modo === 'test') $('modo').innerHTML += `<div class="aviso">Pagos con tarjeta en <b>MODO DE PRUEBA</b> (Sandbox de ONVO): los pedidos que empiezan con <b>T</b> y los códigos <b>PRUEBA-…</b> no son válidos.</div>`;
+  if (d.modo.basePruebas) $('modo').innerHTML += `<div class="aviso">Base de datos de <b>PRUEBAS</b>: aquí no están los pedidos reales del spa.</div>`;
+  if (onvo.modo === 'test') $('modo').innerHTML += `<div class="aviso">Pagos con tarjeta en <b>MODO DE PRUEBA</b>: los pedidos que empiezan con <b>T</b> y los códigos <b>PRUEBA-…</b> no son válidos.</div>`;
   const sinConsulta = [...new Set(pedidos.map((p) => p.sinConsulta).filter(Boolean))];
-  if (sinConsulta.length) $('modo').innerHTML += `<div class="alertas">⛔ No se puede consultar a ONVO para algunos pedidos, así que sus reembolsos y disputas pueden no aparecer: ${sinConsulta.map(esc).join('; ')}. Revisa las variables de este entorno en Vercel y vuelve a desplegar.</div>`;
-  if ((onvo.modo || pedidos.some((p) => p.metodo === 'tarjeta')) && !onvo.webhook) $('modo').innerHTML += `<div class="aviso">Falta el secreto del webhook de ONVO: los pagos con tarjeta solo se confirman cuando el cliente vuelve a la web o con «Verificar pago con ONVO».</div>`;
-  if (onvo.modo && onvo.problemas && onvo.problemas.length) $('modo').innerHTML += `<div class="aviso">Pago con tarjeta desactivado: ${onvo.problemas.map(esc).join('; ')}.</div>`;
+  if (sinConsulta.length) $('modo').innerHTML += `<div class="alertas">⛔ No se puede consultar a ONVO para algunos pedidos, así que sus reembolsos y disputas pueden no aparecer: ${sinConsulta.map((s) => esc(T.claro(s))).join('; ')}. Avisa a la persona encargada de la página web.</div>`;
+  if ((onvo.modo || pedidos.some((p) => p.metodo === 'tarjeta')) && !onvo.webhook) $('modo').innerHTML += `<div class="aviso">Falta activar las notificaciones automáticas de pago de ONVO: los pagos con tarjeta solo se confirman cuando el cliente vuelve a la web o con «Verificar pago con ONVO».</div>`;
+  if (onvo.modo && onvo.problemas && onvo.problemas.length) $('modo').innerHTML += `<div class="aviso">Pago con tarjeta desactivado: ${onvo.problemas.map((s) => esc(T.claro(s))).join('; ')}.</div>`;
   const conAlertas = pedidos.filter((p) => p.alertas && p.alertas.length).length;
-  if (conAlertas) $('modo').innerHTML += `<div class="alertas">⚠️ ${conAlertas} pedido${conAlertas === 1 ? '' : 's'} con alertas de pago (reembolso, disputa, cobro duplicado o correo fallido). Marca «Solo con alertas» para verlos.</div>`;
+  if (conAlertas) $('modo').innerHTML += `<div class="alertas">⚠️ ${conAlertas} pedido${conAlertas === 1 ? '' : 's'} con alertas de pago (reembolso, disputa, cobro duplicado o correo fallido). <button class="b-gris" id="ver-alertas" style="margin-top:6px">Ver pedidos con alertas</button></div>`;
   $('caja-eventos').hidden = !eventos.length && !pedidos.some((p) => p.metodo === 'tarjeta');
-  const ver = d.version || {}, rech = onvo.ultimoRechazo;
-  $('diagnostico').innerHTML = [`Versión ${esc(ver.commit)} (${esc(ver.entorno)})`, `modo de ONVO: ${esc(onvo.modo || 'SIN CONFIGURAR')}`, `llave: ${onvo.llave ? 'sí' : 'NO'}`, `secreto del webhook: ${onvo.webhook ? 'sí' : 'NO'}`].join(' · ')
-    + `<br>Último aviso aceptado: ${eventos.length ? `${fechaSeg(eventos[0].recibido)} · ${esc(eventos[0].tipo)}` : 'ninguno'}`
-    + `<br>Último aviso rechazado: ${rech ? `${fechaSeg(rech.en)} · ${esc(rech.motivo)}` : 'ninguno'}`;
-  $('eventos').innerHTML = eventos.map((e) => `<div class="ev-${esc(e.estado)}">${fecha(e.recibido)} · ${esc(e.tipo)} · ${esc(e.estado)}${e.detalle ? ' · ' + esc(e.detalle) : ''}${e.estado === 'error' || e.estado === 'recibido' ? ` <button class="b-gris" data-evento="${esc(e.id)}" style="padding:2px 8px;font-size:12px">Reprocesar</button>` : ''}</div>`).join('');
+  pintarOnvo(d.version || {}, conAlertas);
+  $('eventos').innerHTML = eventos.map((e) => `<div>${fecha(e.recibido)} · <b class="ev-${T.tonoAviso(e, porRevisar(e))}">${esc(T.nombreAviso(e.tipo))}</b> · ${esc(T.nombreEstadoAviso(e.estado))}${textoResultado(e)}<br><code>${esc(e.tipo)}${e.detalle ? ' · ' + esc(e.detalle) : ''}</code>${e.estado === 'error' || e.estado === 'recibido' ? ` <button class="b-gris" data-evento="${esc(e.id)}" style="padding:2px 10px;font-size:12.5px">Volver a procesar</button>` : ''}</div>`).join('');
   const serv = new Map(pedidos.flatMap((p) => p.servicios.map((s) => [s.id, s.nombreEs || s.nombre]))), elegido = $('f-servicio').value;
   $('f-servicio').innerHTML = '<option value="">Todos</option>' + [...serv].sort((a, b) => String(a[1]).localeCompare(String(b[1]), 'es')).map(([id, n]) => `<option value="${esc(id)}">${esc(n)}</option>`).join('');
   $('f-servicio').value = serv.has(elegido) ? elegido : '';
-  ventas.then((m) => m.pintarVentas(pedidos, d.modo.basePruebas)).catch(() => {});
+  basePruebas = d.modo.basePruebas;
+  ventas.then((m) => m.pintarVentas(pedidos, basePruebas, arch.cifras)).catch(() => {});
+  if ($('ventas').open) cifrasArchivados();
   pintar();
 }
+let basePruebas = false;
+
+const pedidoDe = (e) => pedidos.find((p) => p.id === T.resultadoAviso(e).pedido);
+const porRevisar = (e) => { const p = pedidoDe(e); return !!p && (p.estado === 'cancelado' || !!(p.incidencias || []).length); };
+const textoResultado = (e) => { const r = T.resultadoAviso(e), t = porRevisar(e) && T.tonoAviso(e) === 'verde' ? 'Pago por revisar' : r.texto; return `${t && t !== T.nombreAviso(e.tipo) ? ' · ' + esc(t) : ''}${r.pedido ? ` · Pedido ${esc(r.pedido)}` : ''}`; };
+// Resumen para recepción. Tener las claves puestas NO demuestra que ONVO funcione: por eso se dice qué se sabe y qué no.
+function pintarOnvo(ver, conAlertas) {
+  const rech = onvo.ultimoRechazo, ult = eventos[0], op = T.ultimaOperacion(eventos);
+  const completa = onvo.habilitado && onvo.webhook;
+  const filas = [
+    ['Configuración', completa ? `Completa · ${esc(T.nombreModo(onvo.modo))}<br><small style="color:var(--suave)">Indica que los datos están puestos, no que ONVO esté respondiendo ahora.</small>` : `<b class="ev-naranja">Incompleta o desactivada</b>${onvo.modo ? ' · ' + esc(T.nombreModo(onvo.modo)) : ''}`],
+    ['Última notificación aceptada', ult ? `${esc(T.nombreAviso(ult.tipo))} · ${fecha(ult.recibido)}` : 'Todavía ninguna'],
+    ['Última operación', op ? `<b class="ev-${T.tonoAviso(op, porRevisar(op))}">${esc(T.nombreAviso(op.tipo))}</b>${textoResultado(op)} · ${fecha(op.procesadoEn || op.recibido)}` : 'Todavía ninguna'],
+    ['Alertas', [conAlertas ? `<b class="ev-rojo">${conAlertas} pedido${conAlertas === 1 ? '' : 's'} por revisar</b>` : '',
+      eventos.some((e) => e.estado === 'error') ? '<b class="ev-rojo">Hay notificaciones con error</b>' : '',
+      rech && (!ult || rech.en > ult.recibido) ? '<b class="ev-naranja">La última notificación recibida fue rechazada</b>' : ''].filter(Boolean).join('<br>') || 'Ninguna'],
+  ];
+  $('resumen-onvo').innerHTML = filas.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+  $('diagnostico').innerHTML = [`Versión del sistema: ${esc(ver.commit)}`, `Entorno: ${esc(T.nombreEntorno(ver.entorno))}`, `ONVO: ${esc(T.nombreModo(onvo.modo))}`, `Clave de pagos: ${onvo.llave ? 'configurada' : 'FALTA'}`, `Clave de las notificaciones: ${onvo.webhook ? 'configurada' : 'FALTA'}`].join('<br>')
+    + `<br>Último aviso aceptado: ${ult ? `${fechaSeg(ult.recibido)} · ${esc(T.nombreAviso(ult.tipo))}` : 'ninguno'}`
+    + `<br>Último aviso rechazado: ${rech ? `${fechaSeg(rech.en)} · ${esc(T.claro(rech.motivo))}` : 'ninguno'}`;
+}
+$('ver-detalles').addEventListener('click', (e) => {
+  const ver = $('detalles-onvo').hidden;
+  $('detalles-onvo').hidden = !ver;
+  e.currentTarget.setAttribute('aria-expanded', ver);
+  e.currentTarget.textContent = ver ? 'Ocultar detalles' : 'Ver más detalles';
+});
+const FILTROS = ['f-edad', 'f-servicio', 'f-metodo', 'f-pago', 'f-desde', 'f-hasta', 'f-orden'];
+$('modo').addEventListener('click', (e) => {
+  if (e.target.id !== 'ver-alertas') return;
+  ['f-texto', ...FILTROS].forEach((id) => ($(id).value = ''));
+  $('f-alertas').checked = true;
+  document.querySelector('[data-f=todos]').click();
+  $('gestion').scrollIntoView({ block: 'start' });
+});
+
+// ---------- archivados ----------
+async function cargarArchivados(seguir = false) {
+  const turno = ++arch.turno; // si se cambia el filtro mientras llega otra respuesta, la vieja se descarta
+  if (!seguir) { arch.pedidos = []; arch.siguiente = 0; arch.cargado = false; pintarArchivados(); }
+  const filtro = { texto: $('a-texto').value.trim(), tipo: $('a-tipo').value, metodo: $('a-metodo').value, desde: $('a-desde').value, hasta: $('a-hasta').value };
+  try {
+    const d = await api('POST', { accion: 'archivados', desde: arch.siguiente || 0, filtro });
+    if (turno !== arch.turno) return;
+    arch.pedidos.push(...d.pedidos.filter((p) => !arch.pedidos.some((x) => x.id === p.id)));
+    arch.siguiente = d.siguiente; arch.cargado = true;
+    pintarArchivados();
+  } catch (ex) {
+    if (turno !== arch.turno || !clave) return;
+    $('lista-archivados').innerHTML = `<p class="vacio">${esc(ex.message)}</p>`;
+  }
+}
+function pintarArchivados() {
+  $('a-mas').hidden = !arch.cargado || arch.siguiente === null;
+  $('lista-archivados').innerHTML = arch.pedidos.map(ficha).join('')
+    || `<p class="vacio">${!arch.cargado ? 'Cargando…' : arch.siguiente !== null ? 'Sin resultados entre los más recientes. Pulsa «Cargar más» para seguir buscando.' : 'No hay pedidos archivados aquí.'}</p>`;
+}
+$('a-mas').addEventListener('click', (e) => conCarga(e.currentTarget, 'Cargando…', () => cargarArchivados(true)));
+['a-tipo', 'a-metodo', 'a-desde', 'a-hasta'].forEach((id) => $(id).addEventListener('change', () => cargarArchivados()));
+$('a-texto').addEventListener('input', () => { clearTimeout(arch.t); arch.t = setTimeout(() => cargarArchivados(), 350); });
+
+// Los archivados siguen contando en las estadísticas: sus importes se piden solo al abrir «Ventas».
+async function cifrasArchivados() {
+  try {
+    const m = await ventas;
+    const desde = pedidos.length >= m.LIMITE ? m.masAntiguo(pedidos) : '';
+    arch.cifras = await api('POST', { accion: 'archivados_cifras', desde });
+    m.pintarVentas(pedidos, basePruebas, arch.cifras);
+  } catch { /* las ventas ya están pintadas; los archivados nunca son ventas */ }
+}
+$('ventas').addEventListener('toggle', () => { if ($('ventas').open && clave) cifrasArchivados(); });
 
 // Buscar sin tildes ni mayúsculas; los teléfonos y códigos, también sin guiones ni espacios.
 const llano = (t) => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -318,34 +426,77 @@ function pintar() {
   const orden = $('f-orden').value;
   if (orden) lista.sort((a, b) => (orden === 'antiguos' ? Date.parse(a.creado) - Date.parse(b.creado) : (b.total || 0) - (a.total || 0)));
   pintarSinpe();
+  const nf = FILTROS.filter((id) => $(id).value).length + ($('f-alertas').checked ? 1 : 0);
+  $('n-filtros').textContent = nf ? `(${nf} activo${nf === 1 ? '' : 's'})` : '';
   const cuenta = (e) => pedidos.filter((p) => p.estado === e).length;
   document.querySelector('[data-f=pendiente]').textContent = `Por confirmar (${cuenta('pendiente')})`;
   document.querySelector('[data-f=pagado]').textContent = `Emitidas (${cuenta('pagado')})`;
   if (!lista.length) { $('lista').innerHTML = '<p class="vacio">No hay pedidos aquí.</p>'; return; }
-  $('lista').innerHTML = lista.map((p) => `
+  $('lista').innerHTML = lista.map(ficha).join('');
+}
+function ficha(p) {
+  return `
     <article class="pedido${ocupados.has(p.id) ? ' ocupado' : ''}" data-id="${p.id}" aria-busy="${ocupados.has(p.id)}">
       <div class="top">
         <div><span class="id">${p.id}</span><span class="chip c-${p.metodo}">${p.metodo === 'tarjeta' ? 'Tarjeta' : 'SINPE'}</span>${p.modo === 'test' ? '<span class="chip c-prueba">PRUEBA</span>' : ''}${p.idioma === 'en' ? '<span class="chip" style="background:#1b2a3a;color:#7cc4ff">Inglés</span>' : ''}</div>
         <div class="monto">${colones(p.total)} <span style="font-size:12px;color:var(--suave)">CRC</span></div>
       </div>
       ${estados(p)}
-      ${p.alertas && p.alertas.length ? `<ul class="alertas">${p.alertas.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>` : ''}
+      ${p.alertas && p.alertas.length ? `<ul class="alertas">${p.alertas.map((a) => `<li>${esc(T.claro(a).replace(/ \(pi_\w+\)/g, ''))}</li>`).join('')}</ul>` : ''}
+      ${avisoSinpe(p)}
+      ${p.notaArchivo ? `<div class="nota">${esc(p.notaArchivo)}</div>` : ''}
       <div class="det">
         ${p.servicios.map((s) => esc(s.nombreEs || s.nombre)).join(' · ')}<br>
         Para <b>${esc(p.para)}</b> · De <b>${esc(p.de)}</b><br>
         Compró: <b>${esc(p.comprador.nombre)}</b> · ${esc(p.comprador.correo)} · <a href="https://wa.me/${esc(p.comprador.telefono.replace(/\D/g, '').replace(/^(?!506)(\d{8})$/, '506$1'))}" target="_blank" rel="noopener" style="color:#cfa03f">WhatsApp ${esc(p.comprador.telefono)}</a>
         ${p.destinatario.correo ? `<br>Tarjeta también para: ${esc(p.destinatario.correo)}` : ''}
         <br>Pedido creado: ${fecha(p.creado)} · ${p.estado === 'pendiente' ? `<b>${hace(p.creado)}</b>` : hace(p.creado)}
-        ${p.metodo === 'tarjeta' && p.pago ? `<br>ONVO: ${p.pago.paymentIntentId ? `pago <b>${esc(p.pago.paymentIntentId)}</b>` : 'sin pago registrado'} · ${(p.pago.intentos || []).length} intento${(p.pago.intentos || []).length === 1 ? '' : 's'} de pago${p.pago.ultimoError && p.estadoPago !== 'fallido' ? ` · Último error: ${esc(p.pago.ultimoError)}` : ''}` : ''}
+        ${p.canceladoEn ? `<br>Cancelado: ${fecha(p.canceladoEn)}` : ''}${p.archivado ? `<br>Archivado: <b>${fecha(p.archivado.en)}</b>` : ''}
         ${p.correoTarjeta ? `<br>Correo de la tarjeta: <b>${NOMBRE_CORREO[p.correoTarjeta.estado] || esc(p.correoTarjeta.estado)}</b>${p.correoTarjeta.enviadoEn ? ' · ' + fecha(p.correoTarjeta.enviadoEn) : ''}${p.correoTarjeta.error ? ' · ' + esc(p.correoTarjeta.error) : ''}` : ''}
         ${p.reembolso ? `<br>Total reembolsado: <b>${colones(p.reembolso.reembolsado / 100)}</b> de ${colones(p.reembolso.monto / 100)}` : ''}
-        ${Object.values(p.reembolsos || {}).map((r) => `<br>Reembolso ${esc(r.id)}: ${colones((r.amount || 0) / 100)} · ${esc(r.status)}`).join('')}
-        ${Object.values(p.disputas || {}).map((d) => `<br>Disputa ${esc(d.id)}: ${colones((d.amount || 0) / 100)} · ${esc(d.status)}${d.reason ? ' · ' + esc(d.reason) : ''}`).join('')}
+        ${Object.values(p.reembolsos || {}).map((r) => `<br>Reembolso ${esc(r.id)}: ${colones((r.amount || 0) / 100)} · ${esc(T.palabra(r.status))}`).join('')}
+        ${Object.values(p.disputas || {}).map((d) => `<br>Disputa ${esc(d.id)}: ${colones((d.amount || 0) / 100)} · ${esc(T.palabra(d.status))}${d.reason ? ' · ' + esc(d.reason) : ''}`).join('')}
       </div>
+      <details class="mas" data-detalles${abiertos.has(p.id) ? ' open' : ''}><summary>Más detalles</summary><div class="det">${detalles(p)}</div></details>
       ${resultados[p.id] ? `<div class="res res-${resultados[p.id].tipo}" role="status">${esc(resultados[p.id].texto)}<small>${resultados[p.id].hora}</small></div>` : ''}
       ${acciones(p)}
-    </article>`).join('');
+    </article>`;
 }
+// El aviso interno por correo no salió, o no se sabe. Es una nota, no una alerta de pago: el pedido está bien.
+function avisoSinpe(p) {
+  const a = p.aviso;
+  if (!a || !a.alerta) return '';
+  const texto = a.estado === 'fallido' ? 'No se pudo enviar al spa el correo de aviso de este pedido.'
+    : `No sabemos si salió el correo de aviso de este pedido.${a.vencido ? ' Pasó más de un día y ya no se reenvía, para no repetirlo.' : ''}`;
+  return `<div class="nota" data-aviso="${a.estado}">✉️ ${texto} El pedido está guardado y sigue pendiente.${a.reenviable ? `<br>${boton(p, 'reenviar_aviso', 'b-gris', 'Reenviar aviso al spa', true)}` : ''}</div>`;
+}
+const NOMBRE_AVISO = { pendiente: 'enviándose', aceptado: 'aceptado por Resend (no confirma que llegara a la bandeja de entrada)', fallido: 'no enviado', incierto: 'resultado incierto', omitido_prueba: 'no se envía en este entorno de pruebas' };
+// Todo lo que se guarda del pedido, en orden de fecha. Se despliega a petición para no alargar la lista.
+function detalles(p) {
+  const pago = p.pago || {}, INTENTO = { open: 'abierto', complete: 'completado', expired: 'vencido', error: 'no se pudo crear', desconocido: 'sin respuesta de ONVO' };
+  const ACCION = { archivado: 'Archivado', restaurado: 'Restaurado a la lista', recuperado: 'Volvió solo a la lista' };
+  const h = [[p.creado, 'Pedido creado']];
+  for (const i of pago.intentos || []) h.push([i.creado, `Intento de pago: ${INTENTO[i.estado] || T.palabra(i.estado)}`]);
+  if (pago.actualizadoEn) h.push([pago.actualizadoEn, `Aviso de ONVO sobre el pago${pago.ultimoError ? ': ' + pago.ultimoError : ''}`]);
+  if (p.pagadoEn) h.push([p.pagadoEn, `Pago confirmado y tarjeta ${p.codigo} emitida`]);
+  for (const i of p.incidencias || []) h.push([i.creada, i.detalle]);
+  for (const [campo, nombre] of [['reembolsos', 'Reembolso'], ['disputas', 'Disputa']]) for (const o of Object.values(p[campo] || {})) for (const x of o.historial || []) h.push([x.en, `${nombre}: ${T.palabra(x.status)}`]);
+  if (p.canceladoEn) h.push([p.canceladoEn, 'Pedido cancelado en el panel']);
+  if (p.canjeadoEn) h.push([p.canjeadoEn, 'Tarjeta usada']);
+  for (const x of p.historialArchivo || []) h.push([x.en, (ACCION[x.accion] || x.accion) + (x.motivo && x.accion === 'recuperado' ? `: ${x.motivo}` : x.motivo === 'cancelado' ? ' al cancelarlo' : '')]);
+  h.sort((a, b) => String(a[0] || '').localeCompare(String(b[0] || '')));
+  const conCantidad = p.servicios.map((s) => `${s.cantidad > 1 ? s.cantidad + ' × ' : ''}${esc(s.nombreEs || s.nombre)}${s.precio ? ` (${colones(s.precio * (s.cantidad || 1))})` : ''}`).join('<br>');
+  return `${conCantidad}<br>${p.mensaje ? `Mensaje: «${esc(p.mensaje)}»<br>` : ''}
+    ${p.metodo === 'tarjeta' && p.pago ? `Referencia de ONVO: ${pago.paymentIntentId ? `<b>${esc(pago.paymentIntentId)}</b>` : 'sin pago registrado'} · ${(pago.intentos || []).length} intento${(pago.intentos || []).length === 1 ? '' : 's'} de pago${pago.ultimoError ? `<br>Motivo del rechazo: ${esc(T.claro(pago.ultimoError))}` : ''}<br>` : ''}
+    ${p.aviso ? `Correo de aviso al spa: ${NOMBRE_AVISO[p.aviso.estado]}${p.aviso.estado === 'omitido_prueba' ? '' : ' · ' + fecha(p.aviso.en)}${p.aviso.error ? ' · ' + esc(p.aviso.error) : ''}<br>` : ''}
+    <b>Historial</b>${h.map(([en, t]) => `<br>${en ? fecha(en) : 'Sin fecha'} · ${esc(T.claro(t))}`).join('')}`;
+}
+// «toggle» no burbujea: se escucha en la fase de captura.
+document.addEventListener('toggle', (e) => {
+  if (!e.target.matches || !e.target.matches('[data-detalles]')) return;
+  const id = e.target.closest('[data-id]').dataset.id;
+  abiertos[e.target.open ? 'add' : 'delete'](id);
+}, true);
 const ICONO = {
   verde: '<path d="M20 6 9 17l-5-5"/>',
   naranja: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
@@ -367,16 +518,16 @@ function estados(p) {
   const lineas = [];
   if (ip.confirmadoEn) lineas.push(`Confirmado: ${fecha(ip.confirmadoEn)}`);
   if (p.metodo === 'tarjeta') lineas.push(ip.ultimaConsulta ? `Última consulta a ONVO: ${fechaSeg(ip.ultimaConsulta)}` : 'Aún no se ha consultado a ONVO');
-  if (p.sinConsulta) lineas.push(`<b style="display:inline;font-size:inherit">⚠️ Este estado puede estar desactualizado.</b> No se puede consultar a ONVO: ${esc(p.sinConsulta)}`);
-  if (p.estadoPago === 'fallido' && p.pago && p.pago.ultimoError) lineas.push('Motivo: ' + esc(p.pago.ultimoError));
+  if (p.sinConsulta) lineas.push(`<b style="display:inline;font-size:inherit">⚠️ Este estado puede estar desactualizado.</b> No se puede consultar a ONVO: ${esc(T.claro(p.sinConsulta))}`);
+  if (p.estadoPago === 'fallido' && p.pago && p.pago.ultimoError) lineas.push('Motivo: ' + esc(T.claro(p.pago.ultimoError)));
   const lt = [];
   if (p.codigo) lt.push(`Código <b style="display:inline;font-size:inherit">${esc(p.codigo)}</b> · vence ${dia(p.vence)}`);
   lt.push('Vigencia: ' + esc(condiciones(p)));
   if (p.canjeadoEn) lt.push('Usada el ' + fecha(p.canjeadoEn));
   if (p.modo === 'test' && p.codigo) lt.push('Compra de prueba: no válida en el spa');
   const v = p.validez || {};
-  if (v.motivo && ['suspendida', 'bloqueada'].includes(v.nivel)) lt.push('No se puede canjear: ' + esc(v.motivo));
-  else if (v.motivo && v.nivel === 'usada') lt.push('⚠️ Ya se usó y ' + esc(v.motivo));
+  if (v.motivo && ['suspendida', 'bloqueada'].includes(v.nivel)) lt.push('No se puede canjear: ' + esc(T.claro(v.motivo)));
+  else if (v.motivo && v.nivel === 'usada') lt.push('⚠️ Ya se usó y ' + esc(T.claro(v.motivo)));
   else if (p.estado === 'pagado' && ['morado', 'azul', 'amarillo'].includes(ip.tono)) lt.push('⚠️ Revisa el estado del pago antes de aceptarla');
   if (p.revisionCanje && v.nivel === 'activa' && p.revisionCanje.huella === v.huella) lt.push('Canje autorizado por el spa: ' + fecha(p.revisionCanje.en));
   return `<div class="estados">
@@ -387,6 +538,7 @@ function estados(p) {
 
 // Acciones: las principales a la izquierda (botones) y las secundarias, discretas, a la derecha.
 function acciones(p) {
+  if (p.archivado) return `<div class="acciones"><div class="prim">${boton(p, 'restaurar', 'b-gris', 'Restaurar a la lista', true)}</div></div>`;
   const ip = p.indicadorPago || {};
   // Siempre visible en pagos en línea: si no se puede consultar, el servidor responde por qué (nunca se oculta).
   const consultar = p.metodo === 'tarjeta';
@@ -399,6 +551,7 @@ function acciones(p) {
   ].join('');
   const sec = [
     boton(p, 'conciliar', 'b-sec', 'Volver a consultar ONVO', consultar && (ip.confirmado || p.estado === 'cancelado')),
+    boton(p, 'archivar', 'b-sec', 'Archivar', p.noArchivable === null),
     boton(p, 'cancelar', 'b-sec rojo', 'Cancelar pedido', p.estado === 'pendiente'),
   ].join('');
   return `<div class="acciones"><div class="prim">${prim}</div><div class="sec">${sec}</div></div>`;
@@ -415,7 +568,7 @@ function boton(p, accion, clase, texto, visible) {
 // Mensaje del resultado de «Verificar pago con ONVO», según lo que respondió el servidor.
 function mensajeConciliar(d) {
   const p = d.pedido, c = p.correoTarjeta || {};
-  const correo = { enviado: 'y enviada por correo', omitido_prueba: '(correo NO enviado: falta ONVO_CORREO_PRUEBAS en este entorno)', pendiente: 'pero el correo sigue pendiente: si no llega en unos minutos, usa «Reenviar correo»', fallido: 'pero el correo FALLÓ: usa «Reenviar correo»', revisar: 'pero el correo quedó INCIERTO: revisa antes de reenviar' }[c.estado] || '';
+  const correo = { enviado: 'y enviada por correo', omitido_prueba: '(correo NO enviado: no hay un correo de pruebas configurado)', pendiente: 'pero el correo sigue pendiente: si no llega en unos minutos, usa «Reenviar correo»', fallido: 'pero el correo FALLÓ: usa «Reenviar correo»', revisar: 'pero el correo quedó INCIERTO: revisa antes de reenviar' }[c.estado] || '';
   const correoOk = !c.estado || c.estado === 'enviado' || c.estado === 'omitido_prueba';
   if (d.resultado === 'emitida') return { tipo: correoOk ? 'ok' : 'info', texto: `ONVO confirmó el pago de ${colones(p.total)}. Tarjeta ${p.codigo} creada ${correo}.` };
   if (d.resultado === 'ya_pagado' && ['reembolsado', 'reembolso_parcial', 'en_disputa'].includes(p.estadoPago)) {
@@ -428,7 +581,7 @@ function mensajeConciliar(d) {
   }
   const textos = {
     procesando: { tipo: 'info', texto: 'Consulta a ONVO: el pago se está procesando. Vuelve a consultar en unos minutos.' },
-    fallido: { tipo: 'mal', texto: `Consulta a ONVO: el pago fue rechazado${p.pago && p.pago.ultimoError ? ': ' + p.pago.ultimoError : ''}. No se emitió ninguna tarjeta.` },
+    fallido: { tipo: 'mal', texto: `Consulta a ONVO: el pago fue rechazado${p.pago && p.pago.ultimoError ? ': ' + T.claro(p.pago.ultimoError) : ''}. No se emitió ninguna tarjeta.` },
     revision: { tipo: 'mal', texto: 'Consulta a ONVO: hay un pago que no coincide con el pedido. No se emitió la tarjeta: revisa las alertas.' },
     cancelado: { tipo: 'info', texto: 'Consulta a ONVO: el pedido está cancelado y no hay ningún pago exitoso.' },
   };
@@ -440,10 +593,16 @@ function mensajeAccion(a, d) {
   if (a === 'conciliar') return mensajeConciliar(d);
   if (a === 'confirmar') return c.estado === 'enviado' ? { tipo: 'ok', texto: `Listo: tarjeta ${p.codigo} creada y enviada.` } : { tipo: 'info', texto: `Tarjeta ${p.codigo} creada, pero el correo no salió (${NOMBRE_CORREO[c.estado] || c.estado}). Usa «Reenviar correo».` };
   if (a === 'autorizar_canje') return { tipo: 'ok', texto: `Revisión guardada: la tarjeta ${p.codigo} se puede usar. Si entra otro reembolso o disputa, se suspenderá de nuevo.` };
-  if (a === 'cancelar') return { tipo: 'ok', texto: `Pedido ${p.id} cancelado.` };
+  if (a === 'cancelar') return p.archivado ? { tipo: 'ok', texto: `Pedido ${p.id} cancelado y archivado. Puedes verlo en «Archivados».` } : { tipo: 'info', texto: `Pedido ${p.id} cancelado. Sigue en la lista porque ${p.noArchivable}.` };
+  if (a === 'reenviar_aviso') return {
+    aceptado: { tipo: 'ok', texto: 'Resend aceptó el correo de aviso. Eso no confirma que haya llegado a la bandeja de entrada. El pedido sigue pendiente.' },
+    fallido: { tipo: 'mal', texto: `El aviso no se pudo enviar (${(p.aviso || {}).error}). El pedido sigue pendiente.` },
+  }[(p.aviso || {}).estado] || { tipo: 'info', texto: `No sabemos si el aviso salió (${(p.aviso || {}).error || 'sin respuesta'}). Revisa el correo del spa antes de volver a intentarlo. El pedido sigue pendiente.` };
+  if (a === 'archivar') return { tipo: 'ok', texto: `Pedido ${p.id} archivado. Puedes verlo en «Archivados».` };
+  if (a === 'restaurar') return { tipo: 'ok', texto: `Pedido ${p.id} restaurado a la lista. Su estado no cambió.` };
   if (a === 'reenviar') {
     if (d.error) return { tipo: 'mal', texto: 'No se pudo reenviar el correo: ' + d.error };
-    if (c.estado === 'omitido_prueba') return { tipo: 'info', texto: 'Compra de prueba: el correo no se envía porque falta ONVO_CORREO_PRUEBAS en este entorno.' };
+    if (c.estado === 'omitido_prueba') return { tipo: 'info', texto: 'Compra de prueba: el correo no se envía porque no hay un correo de pruebas configurado.' };
     return { tipo: 'ok', texto: `Correo reenviado con la misma tarjeta ${p.codigo}.` };
   }
 }
@@ -470,37 +629,52 @@ async function abrirPdf(id) {
   finally { clearTimeout(t); }
 }
 
-$('lista').addEventListener('click', async (e) => {
+const repintar = () => { pintar(); if (filtro === 'archivados') pintarArchivados(); };
+for (const donde of ['lista', 'lista-archivados']) $(donde).addEventListener('click', async (e) => {
   const b = e.target.closest('button[data-a]');
   if (!b || b.disabled) return;
   const id = b.closest('[data-id]').dataset.id;
-  const p = pedidos.find((x) => x.id === id);
+  const p = (donde === 'lista' ? pedidos : arch.pedidos).find((x) => x.id === id);
   const a = b.dataset.a;
   if (ocupados.has(id)) return; // ya hay una acción en curso en este pedido
   const preguntas = {
     confirmar: `¿Ya llegó el SINPE de ${colones(p.total)} con la descripción "Pedido ${id}"?\n\nAl confirmar se crea el código y se envía la tarjeta por correo.`,
-    cancelar: `¿Cancelar el pedido ${id}? (solo si no se pagó)`,
+    cancelar: `¿Cancelar el pedido ${id}? (solo si no se pagó)\n\nPasará a «Archivados». No se borra ni se devuelve dinero.`,
+    reenviar_aviso: `¿Reenviar al spa el correo de aviso del pedido ${id}?\n\nSolo se envía ese aviso interno: no confirma el pago ni escribe al cliente.`,
+    archivar: `¿Archivar el pedido ${id}?\n\nSaldrá de la lista y quedará en «Archivados». No cambia el pago ni borra nada.`,
+    restaurar: `¿Devolver el pedido ${id} a la lista?\n\nSolo cambia dónde se muestra: su estado y su pago siguen igual.`,
     reenviar: `¿Reenviar la tarjeta ${p.codigo} por correo? (mismo código, no se crea otra tarjeta)`,
-    autorizar_canje: `¿Permitir que se use la tarjeta ${p.codigo}?\n\nMotivo de la suspensión: ${(p.validez || {}).motivo}.\nQuedará activa por los servicios completos.`,
+    autorizar_canje: `¿Permitir que se use la tarjeta ${p.codigo}?\n\nMotivo de la suspensión: ${T.claro((p.validez || {}).motivo)}.\nQuedará activa por los servicios completos.`,
   };
   if (preguntas[a] && !confirm(preguntas[a])) return;
   ocupados.set(id, a);
   delete resultados[id];
-  pintar(); // todos los botones de este pedido quedan desactivados y el pulsado muestra la carga
+  repintar(); // todos los botones de este pedido quedan desactivados y el pulsado muestra la carga
   try {
     if (a === 'pdf') { await abrirPdf(id); return; }
     const d = await api('POST', { accion: a, id, ...(a === 'autorizar_canje' ? { huella: p.validez.huella } : {}) });
     // Se actualiza el pedido en pantalla con la respuesta, sin esperar a recargar toda la lista.
     const i = pedidos.findIndex((x) => x.id === id);
-    if (i >= 0 && d.pedido) pedidos[i] = d.pedido;
-    fijados.add(id);
+    if (a === 'restaurar') {
+      arch.pedidos = arch.pedidos.filter((x) => x.id !== id);
+      if (arch.siguiente) arch.siguiente--; // hay uno menos por delante de la página siguiente
+      if (i < 0) pedidos.unshift(d.pedido);
+    } else if (d.pedido && d.pedido.archivado) { // sale de la gestión habitual
+      pedidos = pedidos.filter((x) => x.id !== id);
+      fijados.delete(id);
+      aviso(mensajeAccion(a, d).texto);
+      return;
+    } else {
+      if (i >= 0 && d.pedido) pedidos[i] = d.pedido;
+      fijados.add(id);
+    }
     resultado(id, mensajeAccion(a, d));
   } catch (ex) {
     if (!clave) return;
-    resultado(id, { tipo: 'mal', texto: ex.message });
+    resultado(id, { tipo: 'mal', texto: T.claro(ex.message) });
   } finally {
     ocupados.delete(id);
-    pintar();
+    repintar();
     const art = document.querySelector(`[data-id="${CSS.escape(id)}"]`);
     if (art) { art.classList.remove('destello'); void art.offsetWidth; art.classList.add('destello'); }
     if (a !== 'pdf' && clave) cargar().catch(() => {}); // refresca contadores, alertas y eventos
@@ -512,10 +686,10 @@ $('f-texto').addEventListener('input', () => { fijados.clear(); pintar(); });
 $('eventos').addEventListener('click', async (e) => {
   const b = e.target.closest('button[data-evento]');
   if (!b) return;
-  await conCarga(b, 'Reprocesando…', async () => {
+  await conCarga(b, 'Procesando…', async () => {
     try {
       const d = await api('POST', { accion: 'reprocesar_evento', evento: b.dataset.evento });
-      aviso('Evento reprocesado: ' + (d.resultado.motivo || d.resultado.estado), d.resultado.estado === 'error' ? 'mal' : 'ok');
+      aviso('Aviso procesado: ' + (T.resultadoAviso({ detalle: d.resultado.motivo }).texto || T.nombreEstadoAviso(d.resultado.estado)), d.resultado.estado === 'error' ? 'mal' : 'ok');
     } catch (ex) { aviso(ex.message, 'mal'); }
   });
   await cargar().catch(() => {});
@@ -525,6 +699,9 @@ document.querySelectorAll('[data-f]').forEach((b) => b.addEventListener('click',
   filtro = b.dataset.f;
   fijados.clear();
   document.querySelectorAll('[data-f]').forEach((x) => x.setAttribute('aria-pressed', x === b));
+  const enArchivo = filtro === 'archivados';
+  $('gestion').hidden = enArchivo; $('archivo').hidden = !enArchivo;
+  if (enArchivo) cargarArchivados();
   pintar();
 }));
 
@@ -532,7 +709,7 @@ function mostrarCodigo(p, verificado) {
   const v = p.validez || {};
   const retenida = { suspendida: '⛔ SUSPENDIDA, no se puede usar', bloqueada: '⛔ BLOQUEADA, no se puede usar' }[v.nivel];
   const sinVerificar = verificado === false && '⚠️ NO LA ACEPTES TODAVÍA: no pudimos verificar el pago con ONVO. Espera un minuto y vuelve a consultar';
-  const est = retenida ? `${retenida}: ${esc(v.motivo)}` : sinVerificar ? sinVerificar : { pendiente: 'pago sin confirmar', pagado: '✅ ACTIVA, se puede usar', canjeado: `⛔ YA SE USÓ (${fecha(p.canjeadoEn)})`, cancelado: '⛔ cancelada' }[p.estado];
+  const est = retenida ? `${retenida}: ${esc(T.claro(v.motivo))}` : sinVerificar ? sinVerificar : { pendiente: 'pago sin confirmar', pagado: '✅ ACTIVA, se puede usar', canjeado: `⛔ YA SE USÓ (${fecha(p.canjeadoEn)})`, cancelado: '⛔ cancelada' }[p.estado];
   const vencida = p.vence && p.vence < new Date(Date.now() - 6 * 3600e3).toISOString().slice(0, 10);
   $('resultado-codigo').innerHTML = `<b>${p.codigo}</b>: ${p.modo === 'test' ? '⚠️ COMPRA DE PRUEBA, no es válida en el spa · ' : ''}${p.modo === 'test' && est.startsWith('✅') ? 'estado: activa' : est}${vencida && p.estado === 'pagado' ? ' · ⚠️ VENCIDA' : ''}<br>
     ${p.servicios.map((s) => esc(s.nombreEs || s.nombre)).join(' · ')}<br>Para <b>${esc(p.para)}</b> · De <b>${esc(p.de)}</b> · Vence ${dia(p.vence)} · ${esc(condiciones(p))}`;
@@ -577,10 +754,18 @@ $('login').addEventListener('submit', async (e) => {
     try { await cargar(); entrar(); } catch (ex) { $('login-error').textContent = ex.message; }
   });
 });
-function entrar() { sessionStorage.setItem('hp-panel', clave); $('login').hidden = true; $('app').hidden = false; $('salir').hidden = false; $('recargar').hidden = false; }
-function salir() { sessionStorage.removeItem('hp-panel'); clave = ''; $('login').hidden = false; $('app').hidden = true; $('salir').hidden = true; $('recargar').hidden = true; }
+function entrar() { sessionStorage.setItem('hp-panel', clave); $('login').hidden = true; $('app').hidden = false; $('salir').hidden = false; $('recargar').hidden = false; abrirEnlace(); }
+// Enlace del correo «Revisar pedido en el panel»: …/panel/#pedido=P12345. Solo busca; no confirma nada.
+function abrirEnlace() {
+  const m = location.hash.match(/^#pedido=([PT][A-Z0-9]{5})$/);
+  if (!m) return;
+  history.replaceState(null, '', location.pathname);
+  $('f-texto').value = m[1]; pintar();
+  $('gestion').scrollIntoView({ block: 'start' });
+}
+function salir() { sessionStorage.removeItem('hp-panel'); clave = ''; $('login').hidden = false; $('app').hidden = true; $('salir').hidden = true; $('recargar').hidden = true; arch.pedidos = []; arch.cifras = null; $('lista-archivados').innerHTML = ''; }
 $('salir').onclick = salir;
-$('recargar').onclick = (e) => conCarga(e.currentTarget, 'Actualizando…', () => cargar().then(() => aviso('Lista actualizada.')).catch((ex) => aviso(ex.message, 'mal')));
+$('recargar').onclick = (e) => conCarga(e.currentTarget, 'Actualizando…', () => cargar().then(() => (filtro === 'archivados' ? cargarArchivados() : null)).then(() => aviso('Lista actualizada.')).catch((ex) => aviso(ex.message, 'mal')));
 if (clave) cargar().then(entrar).catch(() => salir());
 </script>
 </body>

@@ -109,6 +109,7 @@ export function crearSimuladores({ modo = 'test' } = {}) {
       case 'INCR': { const e = vivo(a[0]); const n = (Number(e?.v) || 0) + 1; redis.set(a[0], { v: String(n), exp: e?.exp || 0 }); return ok(n); }
       case 'EXPIRE': { const e = vivo(a[0]); if (e) e.exp = Date.now() + Number(a[1]) * 1000; return ok(e ? 1 : 0); }
       case 'ZADD': { const e = vivo(a[0]) || { v: {}, exp: 0 }; e.v[a[2]] = Number(a[1]); redis.set(a[0], e); return ok(1); }
+      case 'ZMSCORE': { const e = vivo(a[0]); return ok(a.slice(1).map((k) => (e && k in e.v ? String(e.v[k]) : null))); }
       case 'ZRANGE': {
         const e = vivo(a[0]);
         const l = Object.entries(e?.v || {}).sort((x, y) => (a.includes('REV') ? y[1] - x[1] : x[1] - y[1])).map(([k]) => k);
@@ -117,6 +118,16 @@ export function crearSimuladores({ modo = 'test' } = {}) {
       case 'EVAL': {
         const [script, , clave, esperado, nuevo] = a;
         const actual = vivo(clave)?.v ?? null;
+        if (script.includes("redis.call('ZREM'")) { // comparar y guardar + índice de archivados
+          const [, , , indice, todos, crudo, dato, poner, ahora, id] = a;
+          if (actual !== crudo) return ok(0);
+          redis.set(clave, { v: dato, exp: 0 });
+          const z = vivo(indice) || { v: {}, exp: 0 };
+          if (poner === '1') z.v[id] = Number(ahora);
+          else { delete z.v[id]; const t = vivo(todos); if (t && id in t.v) t.v[id] = Number(ahora); }
+          redis.set(indice, z);
+          return ok(1);
+        }
         if (script.includes("redis.call('SET'")) {
           if (actual === esperado) { redis.set(clave, { v: nuevo, exp: vivo(clave)?.exp || 0 }); return ok(1); }
           return ok(0);
