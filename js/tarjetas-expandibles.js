@@ -44,6 +44,7 @@
     function colocar() {
       const cs = getComputedStyle(cont), W = cont.clientWidth, H = cont.clientHeight, hueco = parseFloat(cs.columnGap);
       if (!W) return;
+      cont.style.setProperty('--tx-cw', W + 'px');
       const fila = cs.flexDirection === 'row', medidas = [];
       const anotar = (item, a, b) => medidas.push([item, fila ? a : b, fila ? b : a]);
       if (grupos.length) {
@@ -56,6 +57,7 @@
         const e = item.style;
         e.setProperty('--tx-x', x[0] + 'px'); e.setProperty('--tx-w', x[1] + 'px');
         e.setProperty('--tx-y', y[0] + 'px'); e.setProperty('--tx-h', y[1] + 'px');
+        e.setProperty('--tx-fw', x[1] + 'px'); e.setProperty('--tx-fh', y[1] + 'px');
       }
     }
     // Al cargar o cambiar el tamaño de la ventana se coloca sin animar.
