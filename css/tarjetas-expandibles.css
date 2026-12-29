@@ -228,10 +228,9 @@
 }
 
 .tx-insignia .tx-sello { pointer-events: none; }
-@media (min-width: 1280px) {
+@media (min-width: 1024px) {
   .tx-insignia.tx-listo .tx-mas { position: absolute; top: 14px; left: calc(var(--tx-cw) * 0.5 - 56px); width: calc(var(--tx-cw) * 0.16 - 30px); margin: 0; padding-left: 18px; border-left: 1px solid rgba(207, 160, 63, .35); }
 }
-@media (min-width: 1024px) and (max-width: 1279px) { .tx-insignia .tx-ritual { --py: 26px; } .tx-insignia .tx-ritual h3 { font-size: 28px; line-height: 1.25; } }
 @media (min-width: 640px) and (max-width: 1023px) { .tx-insignia { --tx-alto: 780px; --tx-activa: 1.36; --tx-inactiva: .64; } .tx-insignia.tx-listo .tx-imagen { height: 560px; object-position: 50% 14%; } }
 @media (max-width: 639px) { .tx-insignia .tx-sello { letter-spacing: .03em; } }
 /* Abierta: los enlaces quedan por encima del botón que cubre la tarjeta */
@@ -251,16 +250,22 @@
   .tx-insignia.tx-listo.con-activa .tx-ritual:not(.activa) { flex-grow: .86; }
   .tx-insignia.tx-listo .tx-frase { width: calc(var(--tx-cw) * .57 - 16px); }
 }
-@media (min-width: 1280px) { .tx-insignia { --tx-alto: 560px; } }
 /* Insignia: descripción más grande para llenar la tarjeta */
 .tx-insignia h3 { text-wrap: balance; }
 .tx-insignia .tx-base p { font-size: 16px; line-height: 1.58; }
 @media (min-width: 640px) { .tx-insignia .tx-base p { font-size: 18px; } .tx-insignia .tx-mas p { font-size: 17px; } }
-@media (min-width: 1024px) and (max-width: 1279px) { .tx-insignia { --tx-alto: 560px; } .tx-insignia .tx-base p { font-size: 17px; } .tx-insignia .tx-mas p { font-size: 16px; } }
-@media (min-width: 1280px) {
+@media (min-width: 1024px) {
   .tx-insignia .tx-base p { font-size: 22px; line-height: 1.58; }
   .tx-insignia .tx-mas p { font-size: 18px; line-height: 1.65; }
   .tx-insignia.tx-listo .tx-cuerpo { position: static; }
   .tx-insignia.tx-listo .tx-mas { top: 38px; bottom: 38px; left: calc(var(--tx-cw) * .5 - 20px); width: calc(var(--tx-cw) * .16 - 16px); padding-left: 22px; display: flex; align-items: center; }
 }
-@media (min-width: 1024px) and (max-width: 1279px) { .tx-insignia.tx-listo.con-activa .tx-item:not(.activa) > .tx-imagen { --s: .74; } }
+/* Insignia en computadora: más pequeña y centrada, cabe entera bajo el menú */
+@media (min-width: 1024px) {
+  .tx-insignia { --tx-alto: 480px; width: 100%; max-width: 1040px; margin-inline: auto; }
+  .tx-insignia .tx-ritual { --px: 32px; --py: 28px; }
+  .tx-insignia .tx-ritual h3 { font-size: 31px; line-height: 1.2; }
+  .tx-insignia .tx-base p { font-size: 16px; line-height: 1.6; }
+  .tx-insignia .tx-mas p { font-size: 15px; line-height: 1.65; }
+}
+@media (min-width: 1280px) { .tx-insignia .tx-base p { font-size: 17px; line-height: 1.55; } .tx-insignia .tx-mas p { font-size: 16px; } }
