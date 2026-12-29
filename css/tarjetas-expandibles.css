@@ -237,3 +237,18 @@
 /* Abierta: los enlaces quedan por encima del botón que cubre la tarjeta */
 .tx-paquetes.tx-listo .tx-item.activa .tx-texto { z-index: 4; pointer-events: none; }
 .tx-paquetes.tx-listo .tx-item.activa .tx-texto a { pointer-events: auto; }
+/* Insignia en computadora: la foto (vertical) se aleja para que se vean la terapeuta, el masaje y el ron.
+   --s = tamaño, --t = parte superior que se recorta, --a = alineación horizontal (1 = derecha) */
+@media (min-width: 1024px) {
+  .tx-insignia.tx-listo .tx-imagen {
+    --s: .855; --t: .1; --a: .5; --ancho: calc(var(--tx-cw) * .58);
+    width: var(--ancho); height: auto; min-height: 0; scale: 1; transform-origin: 0 0;
+    transform: translate(calc((var(--tx-fw) - var(--ancho) * var(--s)) * var(--a)), calc(var(--t) * var(--s) * -100%)) scale(var(--s));
+  }
+  .tx-insignia.tx-listo .tx-item.activa > .tx-imagen { --s: 1; --t: .145; scale: 1; }
+  .tx-insignia.tx-listo.con-activa .tx-item:not(.activa) > .tx-imagen { --s: .68; --t: .05; --a: .85; }
+  .tx-insignia.tx-listo.con-activa .tx-item.activa:not(.tx-ritual) { flex-grow: 1.14; }
+  .tx-insignia.tx-listo.con-activa .tx-ritual:not(.activa) { flex-grow: .86; }
+  .tx-insignia.tx-listo .tx-frase { width: calc(var(--tx-cw) * .57 - 16px); }
+}
+@media (min-width: 1280px) { .tx-insignia { --tx-alto: 560px; } }
