@@ -1,0 +1,229 @@
+/* Tarjetas expandibles: tratamiento insignia, paquetes y galería.
+   Expansión real: el alto del contenedor es fijo y las tarjetas se reparten su espacio según el
+   flex-grow de cada estado. js/tarjetas-expandibles.js calcula ese reparto una vez por cambio y
+   escribe --tx-x/-y (posición, con transform) y --tx-w/-h (medida); el navegador hace la transición.
+   Mover con transform evita que la animación cuente como desplazamiento de la página (CLS).
+   Si el JavaScript no se carga, queda la versión estática con todo el contenido visible.
+   Cada sección se ajusta con las variables --tx-*. */
+
+.tx {
+  --tx-t: 650ms;            /* expansión */
+  --tx-t-texto: 340ms;      /* aparición del contenido */
+  --tx-zoom: 1.05;
+  --tx-curva: cubic-bezier(.22, 1, .36, 1);
+  --tx-hueco: 12px;
+  --tx-activa: 2.5;         /* proporción de la tarjeta abierta */
+  --tx-inactiva: .5;        /* proporción de las demás */
+  --tx-sombra: .32;         /* oscurecido de las inactivas */
+}
+.tx:not(.hidden) { display: flex; flex-wrap: wrap; gap: var(--tx-hueco); }
+.tx-item { position: relative; overflow: hidden; min-width: 0; min-height: 0; }
+.tx-item img { max-width: none; }
+
+/* ---------- Mecánica común (solo con JavaScript) ---------- */
+.tx-listo:not(.hidden) { position: relative; flex-flow: column nowrap; container-type: inline-size; height: var(--tx-alto); }
+.tx-listo .tx-item, .tx-listo .tx-grupo { flex-grow: 1; }
+.tx.tx-listo .tx-item {
+  position: absolute; left: 0; top: 0; width: var(--tx-w); height: var(--tx-h); contain: layout paint;
+  transform: translate(var(--tx-x), var(--tx-y));
+  transition: transform var(--tx-t) var(--tx-curva), width var(--tx-t) var(--tx-curva), height var(--tx-t) var(--tx-curva);
+}
+.tx-quieto .tx-item, .tx-quieto .tx-item * { transition: none !important; }
+.tx-listo.con-activa .tx-item { flex-grow: var(--tx-inactiva); }
+.tx-listo.con-activa .tx-item.activa { flex-grow: var(--tx-activa); }
+
+.tx-listo .tx-item::after {
+  content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  background: #0b0b0a; opacity: 0; transition: opacity var(--tx-t) var(--tx-curva);
+}
+.tx-listo.con-activa .tx-item:not(.activa)::after { opacity: var(--tx-sombra); }
+
+/* Botón que abre y cierra: cubre la tarjeta por debajo de los enlaces */
+.tx-abrir {
+  position: absolute; inset: 0; z-index: 3; border-radius: inherit; cursor: pointer;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+.tx-abrir:focus-visible { outline: 2px solid #f4e9c9; outline-offset: -5px; }
+.tx-signo {
+  position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; border-radius: 999px;
+  display: none; place-items: center; color: #f4e9c9;
+  background: rgba(11, 11, 10, .62); border: 1px solid rgba(220, 184, 95, .5);
+}
+.tx-signo svg { width: 14px; height: 14px; transition: transform var(--tx-t) var(--tx-curva); }
+.tx-item.activa .tx-signo svg { transform: rotate(135deg); }
+@media (hover: none), (any-pointer: coarse) { .tx-signo { display: grid; } }
+.tx-manual .tx-item.activa .tx-signo { display: grid; }
+/* Con botones dentro, la tarjeta abierta solo se cierra desde la X: un toque impreciso no la cierra */
+.tx-manual .tx-con-acciones.activa .tx-abrir { inset: 0 0 auto auto; width: 50px; height: 50px; }
+
+/* Contenido que aparece al abrir */
+.tx-listo .tx-extra {
+  opacity: 0; visibility: hidden; transform: translateY(12px);
+  transition: opacity 180ms ease, transform 180ms ease, visibility 0s linear 180ms;
+}
+.tx-listo .tx-item.activa .tx-extra {
+  opacity: 1; visibility: visible; transform: none;
+  transition: opacity var(--tx-t-texto) ease 200ms, transform var(--tx-t-texto) var(--tx-curva) 200ms, visibility 0s;
+}
+
+/* ---------- Galería ---------- */
+.tx-galeria { --tx-alto: 580px; --tx-activa: 2.6; --tx-inactiva: 1; --tx-zoom: 1.06; }
+.tx-galeria .tx-grupo { display: flex; gap: var(--tx-hueco); min-width: 0; min-height: 0; flex: 1 1 100%; }
+.tx-galeria .tx-item { border-radius: .75rem; flex: 1 1 0; height: 224px; }
+.tx-galeria img { width: 100%; height: 100%; object-fit: cover; object-position: 50% var(--y, 50%); }
+.tx-galeria.tx-listo.con-activa .tx-grupo { flex-grow: .72; }
+.tx-galeria.tx-listo.con-activa .tx-grupo.activa { flex-grow: 1.56; }
+.tx-galeria.con-activa .tx-grupo:not(.activa) .tx-item { flex-grow: 1; }
+/* La foto mide siempre lo mismo que la tarjeta abierta: al expandir se descubre, no se deforma ni se redibuja */
+.tx-galeria.tx-listo img {
+  position: absolute; left: 0; top: 0; width: 76cqw; height: 312px;
+  transform: translate(calc(var(--tx-w) / 2 - 50%), calc(var(--tx-h) / 2 - 50%)); transition: transform var(--tx-t) var(--tx-curva);
+}
+.tx-galeria.tx-listo .tx-item.activa img { transform: translate(calc(var(--tx-w) / 2 - 50%), calc(var(--tx-h) / 2 - 50%)) scale(var(--tx-zoom)); }
+
+@media (min-width: 640px) {
+  .tx-galeria { --tx-alto: 600px; --tx-hueco: 16px; }
+  .tx-galeria.tx-listo { flex-direction: row; }
+  .tx-galeria.tx-listo .tx-grupo { flex-direction: column; }
+  .tx-galeria.tx-listo .tx-item { flex-grow: var(--reposo, 1); }
+  .tx-galeria.tx-listo.con-activa .tx-grupo.activa .tx-item { flex-grow: 1; }
+  .tx-galeria.tx-listo.con-activa .tx-grupo.activa .tx-item.activa { flex-grow: var(--tx-activa); }
+  .tx-galeria.tx-listo.con-activa .tx-grupo:not(.activa) .tx-item { flex-grow: var(--reposo, 1); }
+  .tx-galeria.tx-listo img { width: 53cqw; height: 436px; }
+}
+
+/* ---------- Paquetes ---------- */
+.tx-paquetes { --tx-alto: 694px; --tx-activa: 1.84; --tx-inactiva: .72; }
+.tx-paquetes .tx-item { border-radius: 1rem; flex: 1 1 260px; }
+.tx-paquetes .tx-cartel { display: block; margin: 12px; }
+.tx-paquetes .tx-cartel img { width: 100%; height: auto; border-radius: .5rem; }
+.tx-paquetes .tx-texto { padding: 16px; }
+
+/* Zona de la fotografía dentro del cartel (sin su texto): --fx, --fy = esquina; --fa = ancho */
+.tx-foto { display: none; }
+.tx-listo .tx-foto {
+  display: block; position: absolute; top: 0; right: 0; width: 54%; height: 190px; overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, rgba(0, 0, 0, .12) 18%, rgba(0, 0, 0, .55) 42%, #000 75%); mask-image: linear-gradient(90deg, transparent, rgba(0, 0, 0, .12) 18%, rgba(0, 0, 0, .55) 42%, #000 75%);
+  transition: opacity 400ms ease;
+}
+.tx-foto span { display: block; transition: transform calc(var(--tx-t) * 1.3) var(--tx-curva); transform-origin: 50% 30%; }
+.tx-foto img { display: block; width: calc(100% / var(--fa)); height: auto; transform: translate(calc(var(--fx) * -100%), calc(var(--fy) * -100%)); }
+.tx-paquetes .activa .tx-foto span { transform: scale(var(--tx-zoom)); }
+
+/* Textos largos que se despliegan (el ancho no cambia: el texto no salta de línea) */
+.tx-listo .tx-pliegue { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--tx-t) var(--tx-curva); }
+.tx-listo .activa .tx-pliegue { grid-template-rows: 1fr; }
+.tx-listo .tx-pliegue > .tx-extra { overflow: hidden; min-height: 0; }
+.tx-pliegue > .tx-extra > * { margin-bottom: 14px; }
+.tx-meta { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+.tx-paquetes .tx-accion { padding: 3px; }
+.tx-listo .tx-pliegue:has(.tx-accion) { margin: 0 -3px; }
+.tx-paquetes .tx-accion > a, .tx-pliegue > .tx-extra > .tx-accion { margin: 0; }
+.tx-mini { display: none; }
+
+@media (max-width: 1023px) {
+  .tx-paquetes.tx-listo .tx-texto { position: absolute; inset: 0 0 auto 0; padding: 14px 16px; z-index: 1; }
+  .tx-paquetes.tx-listo .tx-texto > :not(.tx-accion) { width: calc(100% - 112px); }
+  .tx-paquetes.tx-listo .activa .tx-foto { opacity: 0; }
+  .tx-paquetes.tx-listo .tx-texto h3 { margin-bottom: 6px; }
+  .tx-paquetes.tx-listo .tx-cartel { position: absolute; z-index: 4; top: 50px; right: 14px; width: 96px; margin: 0; }
+  .tx-paquetes.tx-listo .tx-meta { justify-content: flex-start; gap: 14px; align-items: baseline; }
+  .tx-paquetes.tx-listo .tx-accion { padding-top: 12px; }
+}
+@media (min-width: 640px) and (max-width: 1023px) {
+  .tx-paquetes { --tx-alto: 684px; --tx-activa: 1.72; --tx-inactiva: .76; }
+  .tx-paquetes.tx-listo .tx-texto > :not(.tx-accion) { width: calc(100% - 230px); }
+  .tx-paquetes.tx-listo .tx-cartel { top: 14px; right: 58px; width: 172px; }
+  .tx-paquetes.tx-listo .tx-accion { width: 280px; }
+}
+@media (min-width: 1024px) {
+  .tx-paquetes { --tx-alto: 510px; --tx-hueco: 14px; --tx-activa: 2.6; --tx-inactiva: .4667; --tx-col: calc((100cqw - 42px) / 4); }
+  .tx-paquetes.tx-listo { flex-direction: row; }
+  /* La columna derecha mide lo que la tarjeta en reposo; al abrir, el cartel se descubre a su izquierda */
+  .tx-paquetes.tx-listo .tx-foto {
+    width: var(--tx-col); height: 300px; right: auto; left: 0; transform: translateX(calc(var(--tx-w) - 100% - 2px)); transition: transform var(--tx-t) var(--tx-curva), opacity 400ms ease;
+    -webkit-mask-image: linear-gradient(#000 40%, transparent); mask-image: linear-gradient(#000 40%, transparent);
+  }
+  .tx-paquetes.con-activa .tx-item:not(.activa) .tx-foto { transform: translateX(calc(var(--tx-w) - 72%)); }
+  .tx-paquetes.tx-listo .tx-texto { position: absolute; left: 0; bottom: 0; width: var(--tx-col); padding: 18px; z-index: 1; transform: translateX(calc(var(--tx-w) - 100% - 2px)); transition: transform var(--tx-t) var(--tx-curva), opacity 300ms ease 150ms; }
+  .tx-paquetes.con-activa .tx-item:not(.activa) .tx-texto { opacity: 0; transition: transform var(--tx-t) var(--tx-curva), opacity 160ms ease; }
+  .tx-paquetes.tx-listo .tx-cartel { position: absolute; z-index: 4; left: 14px; top: 14px; margin: 0; transform: translateX(-14px) scale(.97); transform-origin: 0 50%; }
+  .tx-paquetes.tx-listo .activa .tx-cartel { transform: none; }
+  .tx-paquetes.tx-listo .tx-cartel img { width: auto; height: 480px; }
+  .tx-paquetes.tx-listo .tx-accion > a { padding-left: 8px; padding-right: 8px; letter-spacing: .03em; font-size: 12px; }
+  .tx-paquetes.tx-listo .tx-accion { padding: 14px 3px 3px; }
+  .tx-mini {
+    display: block; position: absolute; z-index: 1; left: 0; bottom: 0; padding: 0 12px 18px;
+    width: calc(var(--tx-col) * .4533); opacity: 0; transition: opacity 140ms ease;
+  }
+  .tx-mini > span { display: block; }
+  .tx-mini > :nth-child(1) { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: #cfa03f; }
+  .tx-mini > :nth-child(2) { font: 600 14px/1.3 'Playfair Display', serif; color: #f4e9c9; margin: 4px 0 8px; }
+  .tx-mini > :nth-child(3) { font: 700 17px/1.2 'Playfair Display', serif; color: #d9b25f; }
+  .tx-paquetes.con-activa .tx-item:not(.activa) .tx-mini { opacity: 1; transition: opacity 300ms ease 220ms; }
+}
+
+/* ---------- Tratamiento insignia ---------- */
+.tx-insignia { --tx-alto: 640px; --tx-activa: 1.56; --tx-inactiva: .44; --tx-zoom: 1.06; --tx-sombra: .2; }
+.tx-insignia .tx-item { flex: 1 1 320px; border-radius: 1.5rem; border: 2px solid rgba(220, 184, 95, .4); background: linear-gradient(160deg, #17140f, #100e0b); }
+.tx-insignia .tx-imagen { width: 100%; height: 100%; min-height: 300px; object-fit: cover; object-position: 50% 34%; }
+.tx-insignia .tx-frase { position: absolute; z-index: 2; left: 0; bottom: 0; padding: 70px 24px 22px; width: 100%; background: linear-gradient(transparent, rgba(11, 11, 10, .88)); }
+.tx-insignia .tx-ritual { display: flex; flex-direction: column; --px: 20px; --py: 22px; }
+.tx-insignia .tx-cabeza { margin: var(--py) var(--px) 0; }
+.tx-insignia .tx-cuerpo { margin: 0 var(--px); }
+.tx-insignia .tx-pie { margin: 0 var(--px) var(--py); }
+.tx-insignia .tx-cuerpo { padding: 14px 0; }
+.tx-insignia .tx-pie { position: relative; z-index: 4; pointer-events: none; }
+.tx-insignia .tx-pie a { pointer-events: auto; }
+.tx-insignia.tx-listo.con-activa .tx-item { flex-grow: var(--tx-inactiva); }
+.tx-insignia.tx-listo.con-activa .tx-item.activa { flex-grow: var(--tx-activa); }
+.tx-insignia.tx-listo .tx-imagen {
+  position: absolute; left: 0; top: 0; width: 100%; height: 540px;
+  transform: translate(calc(var(--tx-w) / 2 - 50%), calc(var(--tx-h) / 2 - 50%)); transition: transform var(--tx-t) var(--tx-curva);
+}
+.tx-insignia.tx-listo .tx-item.activa .tx-imagen { transform: translate(calc(var(--tx-w) / 2 - 50%), calc(var(--tx-h) / 2 - 50%)) scale(var(--tx-zoom)); }
+.tx-insignia.tx-listo .tx-cuerpo { flex: 1 1 0; min-height: 0; overflow: hidden; }
+
+@media (min-width: 1200px) { .tx-paquetes { --tx-activa: 2.42; --tx-inactiva: .5267; } }
+@media (min-width: 1024px) {
+  .tx-insignia { --tx-alto: 510px; --tx-hueco: 18px; --tx-activa: 1.32; --tx-inactiva: .68; }
+  .tx-insignia .tx-ritual { --px: 32px; --py: 34px; }
+  .tx-insignia .tx-frase { padding: 90px 32px 28px; }
+  .tx-insignia.tx-listo { flex-direction: row; }
+  .tx-insignia.tx-listo .tx-imagen { width: 66cqw; height: 100%; object-position: 50% 27%; }
+  /* Anchos fijos según el contenedor: los textos no cambian de línea durante la animación */
+  .tx-insignia.tx-listo .tx-cabeza, .tx-insignia.tx-listo .tx-pie { width: calc(34cqw - 78px); }
+  .tx-insignia.tx-listo .tx-frase { width: calc(66cqw - 16px); }
+  .tx-insignia.tx-listo .tx-cuerpo { position: relative; flex: 1 1 auto; overflow: visible; }
+  .tx-insignia.tx-listo .tx-base { width: calc(50cqw - 78px); transition: opacity 300ms ease 120ms; }
+  .tx-insignia.con-activa .tx-item:not(.activa) .tx-base { opacity: 0; transition: opacity 160ms ease; }
+  .tx-insignia.tx-listo .tx-mas { width: calc(66cqw - 90px); margin-top: 10px; }
+  .tx-insignia .tx-pie a { white-space: nowrap; }
+}
+@media (max-width: 1023px) {
+  .tx-insignia .tx-cabeza > :first-child { padding-right: 40px; }
+  .tx-insignia .tx-mas { margin-top: 10px; }
+  /* Al abrir la foto, el ritual conserva siempre a la vista nombre, precio y botón */
+  .tx-insignia.tx-listo.con-activa .tx-item.activa:not(.tx-ritual) { flex-grow: 1.18; }
+  .tx-insignia.tx-listo.con-activa .tx-ritual:not(.activa) { flex-grow: .82; }
+  .tx-insignia.tx-listo .tx-ritual:not(.activa) .tx-cuerpo { -webkit-mask-image: linear-gradient(#000 10%, transparent 95%); mask-image: linear-gradient(#000 10%, transparent 95%); }
+  .tx-insignia.tx-listo .tx-base { transition: opacity 260ms ease; }
+  .tx-insignia.con-activa .tx-ritual:not(.activa) .tx-base { opacity: 0; }
+}
+@media (max-width: 639px) { .tx-insignia.tx-listo .tx-mas { display: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .tx-listo, .tx-listo * , .tx-listo *::after { transition-duration: .01ms !important; transition-delay: 0s !important; }
+  .tx-listo .activa img, .tx-paquetes .activa .tx-foto span { --tx-zoom: 1; }
+}
+
+.tx-insignia .tx-sello { pointer-events: none; }
+@media (min-width: 1280px) {
+  .tx-insignia.tx-listo .tx-mas { position: absolute; top: 14px; left: calc(50cqw - 56px); width: calc(16cqw - 30px); margin: 0; padding-left: 18px; border-left: 1px solid rgba(207, 160, 63, .35); }
+}
+@media (min-width: 1024px) and (max-width: 1279px) { .tx-insignia .tx-ritual { --py: 26px; } .tx-insignia .tx-ritual h3 { font-size: 28px; line-height: 1.25; } }
+@media (min-width: 640px) and (max-width: 1023px) { .tx-insignia { --tx-alto: 780px; --tx-activa: 1.36; --tx-inactiva: .64; } .tx-insignia.tx-listo .tx-imagen { height: 560px; object-position: 50% 14%; } }
+@media (max-width: 639px) { .tx-insignia .tx-sello { letter-spacing: .03em; } }
+/* Abierta: los enlaces quedan por encima del botón que cubre la tarjeta */
+.tx-paquetes.tx-listo .tx-item.activa .tx-texto { z-index: 4; pointer-events: none; }
+.tx-paquetes.tx-listo .tx-item.activa .tx-texto a { pointer-events: auto; }

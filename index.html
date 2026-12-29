@@ -96,6 +96,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700;800&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet">
 
 <link rel="stylesheet" href="/css/styles.css">
+<link rel="stylesheet" href="/css/tarjetas-expandibles.css">
+<script src="/js/tarjetas-expandibles.js" defer></script>
 
 <style>
   :root { color-scheme: dark; }
@@ -376,19 +378,23 @@
 
     <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-7">
 
-      <article id="insignia" class="reveal card-surface rounded-3xl overflow-hidden border-2 border-gold-300/40 shadow-2xl shadow-gold-900/30 sm:col-span-2 lg:col-span-3 grid md:grid-cols-2 scroll-mt-24" data-cat="masajes especiales">
-        <div class="relative">
-          <img src="/img/masaje-cubano-con-ron-tratamiento-insignia-de-hands-and-para.webp" width="933" height="1400" decoding="async" alt="Masaje Cubano con Ron, tratamiento insignia de Hands and Paradise Spa" loading="lazy" class="w-full h-52 md:h-full object-cover md:min-h-[360px]">
-          <span class="absolute top-4 left-4 bg-gold-400 text-ink-900 text-xs font-bold uppercase tracking-widest px-3 py-1.5 rounded-full shadow-lg">★ Nuestro Tratamiento Estrella</span>
+      <article id="insignia" class="tx tx-insignia reveal sm:col-span-2 lg:col-span-3 scroll-mt-24" data-cat="masajes especiales">
+        <div class="tx-item">
+          <img src="/img/masaje-cubano-con-ron-tratamiento-insignia-de-hands-and-para.webp" width="933" height="1400" decoding="async" alt="Masaje Cubano con Ron, tratamiento insignia de Hands and Paradise Spa" loading="lazy" class="tx-imagen">
+          <span class="tx-sello absolute z-10 top-4 left-4 bg-gold-400 text-ink-900 text-xs font-bold uppercase tracking-widest px-3 py-1.5 rounded-full shadow-lg">★ Nuestro Tratamiento Estrella</span>
+          <p class="tx-frase tx-extra text-gold-200 italic text-sm sm:text-base leading-relaxed">Una experiencia diferente. Un ritual inolvidable. Solo en Hands and Paradise Spa.</p>
         </div>
-        <div class="p-6 sm:p-10 flex flex-col justify-center">
-          <p class="uppercase tracking-[0.3em] text-gold-400 text-xs mb-2">Exclusivo de la casa</p>
-          <h3 class="font-display text-2xl sm:text-4xl font-bold text-gold-100 mb-1">Masaje Cubano con Ron</h3>
-          <p class="text-gold-300 italic text-base sm:text-lg mb-4">El caribe en un masaje</p>
-          <p class="text-gold-100/75 text-sm sm:text-base leading-relaxed mb-3">Déjate envolver por una experiencia única inspirada en la esencia y calidez de Cuba. Nuestro exclusivo Masaje Cubano con Ron combina técnicas de masaje relajante con la esencia del ron, creando un ritual sensorial diseñado para liberar tensiones, renovar el cuerpo y despertar los sentidos.</p>
-          <p class="hidden sm:block text-gold-100/75 leading-relaxed mb-3">Una experiencia cálida, envolvente y profundamente relajante, donde cada detalle ha sido pensado para transportarte a un momento de auténtico descanso y bienestar.</p>
-          <p class="text-gold-200 italic text-sm sm:text-base leading-relaxed mb-6">Una experiencia diferente. Un ritual inolvidable. Solo en Hands and Paradise Spa.</p>
-          <div class="flex items-center justify-between flex-wrap gap-4">
+        <div class="tx-item tx-ritual">
+          <div class="tx-cabeza">
+            <p class="uppercase tracking-[0.3em] text-gold-400 text-xs mb-2">Exclusivo de la casa</p>
+            <h3 class="font-display text-2xl sm:text-4xl font-bold text-gold-100 mb-1">Masaje Cubano con Ron</h3>
+            <p class="text-gold-300 italic text-base sm:text-lg">El caribe en un masaje</p>
+          </div>
+          <div class="tx-cuerpo">
+            <div class="tx-base"><p class="text-gold-100/75 text-sm sm:text-base leading-relaxed">Déjate envolver por una experiencia única inspirada en la esencia y calidez de Cuba. Nuestro exclusivo Masaje Cubano con Ron combina técnicas de masaje relajante con la esencia del ron, creando un ritual sensorial diseñado para liberar tensiones, renovar el cuerpo y despertar los sentidos.</p></div>
+            <div class="tx-mas tx-extra"><p class="text-sm text-gold-100/75 leading-relaxed">Una experiencia cálida, envolvente y profundamente relajante, donde cada detalle ha sido pensado para transportarte a un momento de auténtico descanso y bienestar.</p></div>
+          </div>
+          <div class="tx-pie flex items-center justify-between flex-wrap gap-4">
             <span class="flex items-center gap-4"><span class="font-display text-3xl gold-text font-bold">₡33.900</span><span class="text-xs uppercase tracking-widest text-gold-300">⏱ 50 min</span></span>
             <a href="https://wa.me/50660051314?text=Hola%2C%20quisiera%20reservar%3A%20Masaje%20Cubano%20con%20Ron.%20%C2%BFQu%C3%A9%20disponibilidad%20tienen%3F" target="_blank" rel="noopener" data-track="whatsapp" data-service="Masaje Cubano con Ron" class="btn-primary inline-flex items-center justify-center gap-2 font-semibold uppercase tracking-wider px-7 py-3 rounded-full text-sm focus-gold w-full sm:w-auto"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" class="h-4 w-4" fill="currentColor" aria-hidden="true"><path d="M16 3C8.8 3 3 8.8 3 15.9c0 2.5.7 4.9 2 7L3 29l6.3-2a13 13 0 0 0 6.7 1.8c7.2 0 13-5.8 13-12.9S23.2 3 16 3zm7.6 18.3c-.3.9-1.9 1.7-2.6 1.8-.7.1-1.5.2-4.9-1.1-4.1-1.7-6.7-5.8-6.9-6.1-.2-.3-1.6-2.2-1.6-4.1 0-2 1-2.9 1.4-3.3.3-.4.8-.5 1-.5h.7c.2 0 .5 0 .8.6l1.1 2.7c.1.2.2.5 0 .8l-.4.6-.6.6c-.2.2-.4.4-.2.8.2.4 1 1.7 2.2 2.7 1.5 1.3 2.7 1.7 3.1 1.9.4.2.6.2.8-.1l1.2-1.4c.3-.4.5-.3.9-.2l2.6 1.2c.4.2.6.3.7.4.1.2.1.9-.2 1.8z"/></svg>Reservar este ritual</a>
           </div>
@@ -653,57 +659,57 @@
     <h2 class="font-display text-3xl sm:text-5xl font-bold text-gold-100 mb-5">Nuestros Paquetes</h2>
     <div class="gold-line mx-auto"></div>
   </div>
-  <div class="grid sm:grid-cols-2 gap-4 sm:gap-8">
-    <article class="reveal package-frame rounded-2xl overflow-hidden shadow-xl shadow-black/30 border border-gold-400/20 p-3 flex gap-4 sm:gap-0 sm:flex-col">
-      <a href="/img/paquete-1-reductivo.webp" target="_blank" rel="noopener" class="block w-28 sm:w-full shrink-0 self-start focus-gold rounded-lg" aria-label="Ver cartel completo: Cartel del Paquete 1 Reductivo: cavitación, radiofrecuencia, lipólisis, masaje manual, maderoterapia y crioterapia, 2 horas, ₡55.000"><img src="/img/paquete-1-reductivo.webp" alt="Cartel del Paquete 1 Reductivo: cavitación, radiofrecuencia, lipólisis, masaje manual, maderoterapia y crioterapia, 2 horas, ₡55.000" loading="lazy" decoding="async" width="1055" height="1490" class="w-full h-auto object-contain rounded-lg"></a>
-      <div class="py-1 pr-1 sm:px-4 sm:pt-6 sm:pb-3 flex flex-col flex-1 min-w-0">
-        <p class="uppercase tracking-[0.3em] text-gold-400 text-xs mb-1 sm:mb-2">Paquete 1</p>
-        <h3 class="font-display text-lg sm:text-2xl text-gold-100 font-semibold leading-snug mb-2 sm:mb-3">Reductivo</h3>
-        <p class="text-gold-100/70 text-sm leading-relaxed mb-3 sm:mb-5"><span class="text-gold-200 font-medium">Incluye:</span> Cavitación, radiofrecuencia, lipólisis, masaje manual, maderoterapia y crioterapia.</p>
-        <div class="flex items-end justify-between gap-3 mb-3 sm:mb-5 border-t border-gold-400/15 pt-3 sm:pt-4">
+  <div class="tx tx-paquetes reveal">
+    <article class="tx-item package-frame border border-gold-400/20" style="--fx:.455;--fy:.568;--fa:.2">
+      <a href="/img/paquete-1-reductivo.webp" target="_blank" rel="noopener" class="tx-cartel tx-extra focus-gold rounded-lg" aria-label="Ver cartel completo: Cartel del Paquete 1 Reductivo: cavitación, radiofrecuencia, lipólisis, masaje manual, maderoterapia y crioterapia, 2 horas, ₡55.000"><img src="/img/paquete-1-reductivo.webp" alt="Cartel del Paquete 1 Reductivo: cavitación, radiofrecuencia, lipólisis, masaje manual, maderoterapia y crioterapia, 2 horas, ₡55.000" loading="lazy" decoding="async" width="1055" height="1490"></a>
+      <div class="tx-texto">
+        <p class="tx-num uppercase tracking-[0.3em] text-gold-400 text-xs mb-1">Paquete 1</p>
+        <h3 class="font-display text-base sm:text-lg text-gold-100 font-semibold leading-snug mb-2">Reductivo</h3>
+        <div class="tx-pliegue"><div class="tx-extra"><p class="text-gold-100/75 text-sm leading-relaxed"><span class="text-gold-200 font-medium">Incluye:</span> Cavitación, radiofrecuencia, lipólisis, masaje manual, maderoterapia y crioterapia.</p></div></div>
+        <div class="tx-meta">
           <span class="text-xs uppercase tracking-widest text-gold-300">⏱ 2 h</span>
-          <span class="font-display text-xl sm:text-2xl gold-text font-bold">₡55.000</span>
+          <span class="tx-precio font-display text-xl sm:text-2xl gold-text font-bold">₡55.000</span>
         </div>
-        <a href="https://wa.me/50660051314?text=Hola%2C%20quisiera%20reservar%3A%20Paquete%201%3A%20Reductivo%20%282%20horas%29.%20%C2%BFQu%C3%A9%20disponibilidad%20tienen%3F" target="_blank" rel="noopener" data-track="whatsapp" data-service="Paquete 1: Reductivo" class="mt-auto btn-primary inline-flex items-center justify-center gap-2 w-full font-semibold uppercase tracking-wider px-4 py-3 rounded-full text-xs sm:text-sm focus-gold"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" class="h-4 w-4" fill="currentColor" aria-hidden="true"><path d="M16 3C8.8 3 3 8.8 3 15.9c0 2.5.7 4.9 2 7L3 29l6.3-2a13 13 0 0 0 6.7 1.8c7.2 0 13-5.8 13-12.9S23.2 3 16 3zm7.6 18.3c-.3.9-1.9 1.7-2.6 1.8-.7.1-1.5.2-4.9-1.1-4.1-1.7-6.7-5.8-6.9-6.1-.2-.3-1.6-2.2-1.6-4.1 0-2 1-2.9 1.4-3.3.3-.4.8-.5 1-.5h.7c.2 0 .5 0 .8.6l1.1 2.7c.1.2.2.5 0 .8l-.4.6-.6.6c-.2.2-.4.4-.2.8.2.4 1 1.7 2.2 2.7 1.5 1.3 2.7 1.7 3.1 1.9.4.2.6.2.8-.1l1.2-1.4c.3-.4.5-.3.9-.2l2.6 1.2c.4.2.6.3.7.4.1.2.1.9-.2 1.8z"/></svg>Reservar<span class="hidden sm:inline"> este paquete</span></a>
+        <div class="tx-pliegue"><div class="tx-extra"><div class="tx-accion"><a href="https://wa.me/50660051314?text=Hola%2C%20quisiera%20reservar%3A%20Paquete%201%3A%20Reductivo%20%282%20horas%29.%20%C2%BFQu%C3%A9%20disponibilidad%20tienen%3F" target="_blank" rel="noopener" data-track="whatsapp" data-service="Paquete 1: Reductivo" class="mt-auto btn-primary inline-flex items-center justify-center gap-2 w-full font-semibold uppercase tracking-wider px-4 py-3 rounded-full text-xs sm:text-sm focus-gold"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" class="h-4 w-4" fill="currentColor" aria-hidden="true"><path d="M16 3C8.8 3 3 8.8 3 15.9c0 2.5.7 4.9 2 7L3 29l6.3-2a13 13 0 0 0 6.7 1.8c7.2 0 13-5.8 13-12.9S23.2 3 16 3zm7.6 18.3c-.3.9-1.9 1.7-2.6 1.8-.7.1-1.5.2-4.9-1.1-4.1-1.7-6.7-5.8-6.9-6.1-.2-.3-1.6-2.2-1.6-4.1 0-2 1-2.9 1.4-3.3.3-.4.8-.5 1-.5h.7c.2 0 .5 0 .8.6l1.1 2.7c.1.2.2.5 0 .8l-.4.6-.6.6c-.2.2-.4.4-.2.8.2.4 1 1.7 2.2 2.7 1.5 1.3 2.7 1.7 3.1 1.9.4.2.6.2.8-.1l1.2-1.4c.3-.4.5-.3.9-.2l2.6 1.2c.4.2.6.3.7.4.1.2.1.9-.2 1.8z"/></svg>Reservar<span class="hidden sm:inline"> este paquete</span></a></div></div></div>
       </div>
     </article>
-    <article class="reveal package-frame rounded-2xl overflow-hidden shadow-xl shadow-black/30 border border-gold-400/20 p-3 flex gap-4 sm:gap-0 sm:flex-col">
-      <a href="/img/paquete-2-relajacion-total-facial-profundo.webp" target="_blank" rel="noopener" class="block w-28 sm:w-full shrink-0 self-start focus-gold rounded-lg" aria-label="Ver cartel completo: Cartel del Paquete 2: Relajación Total y Facial Profundo, 2 horas, ₡50.000"><img src="/img/paquete-2-relajacion-total-facial-profundo.webp" alt="Cartel del Paquete 2: Relajación Total y Facial Profundo, 2 horas, ₡50.000" loading="lazy" decoding="async" width="1055" height="1490" class="w-full h-auto object-contain rounded-lg"></a>
-      <div class="py-1 pr-1 sm:px-4 sm:pt-6 sm:pb-3 flex flex-col flex-1 min-w-0">
-        <p class="uppercase tracking-[0.3em] text-gold-400 text-xs mb-1 sm:mb-2">Paquete 2</p>
-        <h3 class="font-display text-lg sm:text-2xl text-gold-100 font-semibold leading-snug mb-2 sm:mb-3">Relajación Total &amp; Facial Profundo</h3>
-        <p class="text-gold-100/70 text-sm leading-relaxed mb-3 sm:mb-5"><span class="text-gold-200 font-medium">Incluye:</span> Masaje relajante y limpieza facial profunda.</p>
-        <div class="flex items-end justify-between gap-3 mb-3 sm:mb-5 border-t border-gold-400/15 pt-3 sm:pt-4">
+    <article class="tx-item package-frame border border-gold-400/20" style="--fx:.545;--fy:.572;--fa:.2">
+      <a href="/img/paquete-2-relajacion-total-facial-profundo.webp" target="_blank" rel="noopener" class="tx-cartel tx-extra focus-gold rounded-lg" aria-label="Ver cartel completo: Cartel del Paquete 2: Relajación Total y Facial Profundo, 2 horas, ₡50.000"><img src="/img/paquete-2-relajacion-total-facial-profundo.webp" alt="Cartel del Paquete 2: Relajación Total y Facial Profundo, 2 horas, ₡50.000" loading="lazy" decoding="async" width="1055" height="1490"></a>
+      <div class="tx-texto">
+        <p class="tx-num uppercase tracking-[0.3em] text-gold-400 text-xs mb-1">Paquete 2</p>
+        <h3 class="font-display text-base sm:text-lg text-gold-100 font-semibold leading-snug mb-2">Relajación Total &amp; Facial Profundo</h3>
+        <div class="tx-pliegue"><div class="tx-extra"><p class="text-gold-100/75 text-sm leading-relaxed"><span class="text-gold-200 font-medium">Incluye:</span> Masaje relajante y limpieza facial profunda.</p></div></div>
+        <div class="tx-meta">
           <span class="text-xs uppercase tracking-widest text-gold-300">⏱ 2 h</span>
-          <span class="font-display text-xl sm:text-2xl gold-text font-bold">₡50.000</span>
+          <span class="tx-precio font-display text-xl sm:text-2xl gold-text font-bold">₡50.000</span>
         </div>
-        <a href="https://wa.me/50660051314?text=Hola%2C%20quisiera%20reservar%3A%20Paquete%202%3A%20Relajaci%C3%B3n%20Total%20%26%20Facial%20Profundo%20%282%20horas%29.%20%C2%BFQu%C3%A9%20disponibilidad%20tienen%3F" target="_blank" rel="noopener" data-track="whatsapp" data-service="Paquete 2: Relajación Total &amp; Facial Profundo" class="mt-auto btn-primary inline-flex items-center justify-center gap-2 w-full font-semibold uppercase tracking-wider px-4 py-3 rounded-full text-xs sm:text-sm focus-gold"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" class="h-4 w-4" fill="currentColor" aria-hidden="true"><path d="M16 3C8.8 3 3 8.8 3 15.9c0 2.5.7 4.9 2 7L3 29l6.3-2a13 13 0 0 0 6.7 1.8c7.2 0 13-5.8 13-12.9S23.2 3 16 3zm7.6 18.3c-.3.9-1.9 1.7-2.6 1.8-.7.1-1.5.2-4.9-1.1-4.1-1.7-6.7-5.8-6.9-6.1-.2-.3-1.6-2.2-1.6-4.1 0-2 1-2.9 1.4-3.3.3-.4.8-.5 1-.5h.7c.2 0 .5 0 .8.6l1.1 2.7c.1.2.2.5 0 .8l-.4.6-.6.6c-.2.2-.4.4-.2.8.2.4 1 1.7 2.2 2.7 1.5 1.3 2.7 1.7 3.1 1.9.4.2.6.2.8-.1l1.2-1.4c.3-.4.5-.3.9-.2l2.6 1.2c.4.2.6.3.7.4.1.2.1.9-.2 1.8z"/></svg>Reservar<span class="hidden sm:inline"> este paquete</span></a>
+        <div class="tx-pliegue"><div class="tx-extra"><div class="tx-accion"><a href="https://wa.me/50660051314?text=Hola%2C%20quisiera%20reservar%3A%20Paquete%202%3A%20Relajaci%C3%B3n%20Total%20%26%20Facial%20Profundo%20%282%20horas%29.%20%C2%BFQu%C3%A9%20disponibilidad%20tienen%3F" target="_blank" rel="noopener" data-track="whatsapp" data-service="Paquete 2: Relajación Total &amp; Facial Profundo" class="mt-auto btn-primary inline-flex items-center justify-center gap-2 w-full font-semibold uppercase tracking-wider px-4 py-3 rounded-full text-xs sm:text-sm focus-gold"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" class="h-4 w-4" fill="currentColor" aria-hidden="true"><path d="M16 3C8.8 3 3 8.8 3 15.9c0 2.5.7 4.9 2 7L3 29l6.3-2a13 13 0 0 0 6.7 1.8c7.2 0 13-5.8 13-12.9S23.2 3 16 3zm7.6 18.3c-.3.9-1.9 1.7-2.6 1.8-.7.1-1.5.2-4.9-1.1-4.1-1.7-6.7-5.8-6.9-6.1-.2-.3-1.6-2.2-1.6-4.1 0-2 1-2.9 1.4-3.3.3-.4.8-.5 1-.5h.7c.2 0 .5 0 .8.6l1.1 2.7c.1.2.2.5 0 .8l-.4.6-.6.6c-.2.2-.4.4-.2.8.2.4 1 1.7 2.2 2.7 1.5 1.3 2.7 1.7 3.1 1.9.4.2.6.2.8-.1l1.2-1.4c.3-.4.5-.3.9-.2l2.6 1.2c.4.2.6.3.7.4.1.2.1.9-.2 1.8z"/></svg>Reservar<span class="hidden sm:inline"> este paquete</span></a></div></div></div>
       </div>
     </article>
-    <article class="reveal package-frame rounded-2xl overflow-hidden shadow-xl shadow-black/30 border border-gold-400/20 p-3 flex gap-4 sm:gap-0 sm:flex-col">
-      <a href="/img/paquete-3-relajacion-profunda-acupresion.webp" target="_blank" rel="noopener" class="block w-28 sm:w-full shrink-0 self-start focus-gold rounded-lg" aria-label="Ver cartel completo: Cartel del Paquete 3: Relajación Profunda y Acupresión, 90 minutos, ₡42.000"><img src="/img/paquete-3-relajacion-profunda-acupresion.webp" alt="Cartel del Paquete 3: Relajación Profunda y Acupresión, 90 minutos, ₡42.000" loading="lazy" decoding="async" width="1055" height="1491" class="w-full h-auto object-contain rounded-lg"></a>
-      <div class="py-1 pr-1 sm:px-4 sm:pt-6 sm:pb-3 flex flex-col flex-1 min-w-0">
-        <p class="uppercase tracking-[0.3em] text-gold-400 text-xs mb-1 sm:mb-2">Paquete 3</p>
-        <h3 class="font-display text-lg sm:text-2xl text-gold-100 font-semibold leading-snug mb-2 sm:mb-3">Relajación Profunda &amp; Acupresión</h3>
-        <p class="text-gold-100/70 text-sm leading-relaxed mb-3 sm:mb-5"><span class="text-gold-200 font-medium">Incluye:</span> Masaje relajante con acupresión en cara y cráneo.</p>
-        <div class="flex items-end justify-between gap-3 mb-3 sm:mb-5 border-t border-gold-400/15 pt-3 sm:pt-4">
+    <article class="tx-item package-frame border border-gold-400/20" style="--fx:.615;--fy:.578;--fa:.185">
+      <a href="/img/paquete-3-relajacion-profunda-acupresion.webp" target="_blank" rel="noopener" class="tx-cartel tx-extra focus-gold rounded-lg" aria-label="Ver cartel completo: Cartel del Paquete 3: Relajación Profunda y Acupresión, 90 minutos, ₡42.000"><img src="/img/paquete-3-relajacion-profunda-acupresion.webp" alt="Cartel del Paquete 3: Relajación Profunda y Acupresión, 90 minutos, ₡42.000" loading="lazy" decoding="async" width="1055" height="1491"></a>
+      <div class="tx-texto">
+        <p class="tx-num uppercase tracking-[0.3em] text-gold-400 text-xs mb-1">Paquete 3</p>
+        <h3 class="font-display text-base sm:text-lg text-gold-100 font-semibold leading-snug mb-2">Relajación Profunda &amp; Acupresión</h3>
+        <div class="tx-pliegue"><div class="tx-extra"><p class="text-gold-100/75 text-sm leading-relaxed"><span class="text-gold-200 font-medium">Incluye:</span> Masaje relajante con acupresión en cara y cráneo.</p></div></div>
+        <div class="tx-meta">
           <span class="text-xs uppercase tracking-widest text-gold-300">⏱ 90 min</span>
-          <span class="font-display text-xl sm:text-2xl gold-text font-bold">₡42.000</span>
+          <span class="tx-precio font-display text-xl sm:text-2xl gold-text font-bold">₡42.000</span>
         </div>
-        <a href="https://wa.me/50660051314?text=Hola%2C%20quisiera%20reservar%3A%20Paquete%203%3A%20Relajaci%C3%B3n%20Profunda%20%26%20Acupresi%C3%B3n%20%2890%20minutos%29.%20%C2%BFQu%C3%A9%20disponibilidad%20tienen%3F" target="_blank" rel="noopener" data-track="whatsapp" data-service="Paquete 3: Relajación Profunda &amp; Acupresión" class="mt-auto btn-primary inline-flex items-center justify-center gap-2 w-full font-semibold uppercase tracking-wider px-4 py-3 rounded-full text-xs sm:text-sm focus-gold"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" class="h-4 w-4" fill="currentColor" aria-hidden="true"><path d="M16 3C8.8 3 3 8.8 3 15.9c0 2.5.7 4.9 2 7L3 29l6.3-2a13 13 0 0 0 6.7 1.8c7.2 0 13-5.8 13-12.9S23.2 3 16 3zm7.6 18.3c-.3.9-1.9 1.7-2.6 1.8-.7.1-1.5.2-4.9-1.1-4.1-1.7-6.7-5.8-6.9-6.1-.2-.3-1.6-2.2-1.6-4.1 0-2 1-2.9 1.4-3.3.3-.4.8-.5 1-.5h.7c.2 0 .5 0 .8.6l1.1 2.7c.1.2.2.5 0 .8l-.4.6-.6.6c-.2.2-.4.4-.2.8.2.4 1 1.7 2.2 2.7 1.5 1.3 2.7 1.7 3.1 1.9.4.2.6.2.8-.1l1.2-1.4c.3-.4.5-.3.9-.2l2.6 1.2c.4.2.6.3.7.4.1.2.1.9-.2 1.8z"/></svg>Reservar<span class="hidden sm:inline"> este paquete</span></a>
+        <div class="tx-pliegue"><div class="tx-extra"><div class="tx-accion"><a href="https://wa.me/50660051314?text=Hola%2C%20quisiera%20reservar%3A%20Paquete%203%3A%20Relajaci%C3%B3n%20Profunda%20%26%20Acupresi%C3%B3n%20%2890%20minutos%29.%20%C2%BFQu%C3%A9%20disponibilidad%20tienen%3F" target="_blank" rel="noopener" data-track="whatsapp" data-service="Paquete 3: Relajación Profunda &amp; Acupresión" class="mt-auto btn-primary inline-flex items-center justify-center gap-2 w-full font-semibold uppercase tracking-wider px-4 py-3 rounded-full text-xs sm:text-sm focus-gold"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" class="h-4 w-4" fill="currentColor" aria-hidden="true"><path d="M16 3C8.8 3 3 8.8 3 15.9c0 2.5.7 4.9 2 7L3 29l6.3-2a13 13 0 0 0 6.7 1.8c7.2 0 13-5.8 13-12.9S23.2 3 16 3zm7.6 18.3c-.3.9-1.9 1.7-2.6 1.8-.7.1-1.5.2-4.9-1.1-4.1-1.7-6.7-5.8-6.9-6.1-.2-.3-1.6-2.2-1.6-4.1 0-2 1-2.9 1.4-3.3.3-.4.8-.5 1-.5h.7c.2 0 .5 0 .8.6l1.1 2.7c.1.2.2.5 0 .8l-.4.6-.6.6c-.2.2-.4.4-.2.8.2.4 1 1.7 2.2 2.7 1.5 1.3 2.7 1.7 3.1 1.9.4.2.6.2.8-.1l1.2-1.4c.3-.4.5-.3.9-.2l2.6 1.2c.4.2.6.3.7.4.1.2.1.9-.2 1.8z"/></svg>Reservar<span class="hidden sm:inline"> este paquete</span></a></div></div></div>
       </div>
     </article>
-    <article class="reveal package-frame rounded-2xl overflow-hidden shadow-xl shadow-black/30 border border-gold-400/20 p-3 flex gap-4 sm:gap-0 sm:flex-col">
-      <a href="/img/paquete-4-masaje-localizado-yoga-facial.webp" target="_blank" rel="noopener" class="block w-28 sm:w-full shrink-0 self-start focus-gold rounded-lg" aria-label="Ver cartel completo: Cartel del Paquete 4: Masaje Localizado y Yoga Facial, 60 minutos, ₡30.000"><img src="/img/paquete-4-masaje-localizado-yoga-facial.webp" alt="Cartel del Paquete 4: Masaje Localizado y Yoga Facial, 60 minutos, ₡30.000" loading="lazy" decoding="async" width="1055" height="1491" class="w-full h-auto object-contain rounded-lg"></a>
-      <div class="py-1 pr-1 sm:px-4 sm:pt-6 sm:pb-3 flex flex-col flex-1 min-w-0">
-        <p class="uppercase tracking-[0.3em] text-gold-400 text-xs mb-1 sm:mb-2">Paquete 4</p>
-        <h3 class="font-display text-lg sm:text-2xl text-gold-100 font-semibold leading-snug mb-2 sm:mb-3">Masaje Localizado &amp; Yoga Facial</h3>
-        <p class="text-gold-100/70 text-sm leading-relaxed mb-3 sm:mb-5"><span class="text-gold-200 font-medium">Incluye:</span> Masaje localizado, exfoliación de espalda y yoga facial.</p>
-        <div class="flex items-end justify-between gap-3 mb-3 sm:mb-5 border-t border-gold-400/15 pt-3 sm:pt-4">
+    <article class="tx-item package-frame border border-gold-400/20" style="--fx:.67;--fy:.525;--fa:.23">
+      <a href="/img/paquete-4-masaje-localizado-yoga-facial.webp" target="_blank" rel="noopener" class="tx-cartel tx-extra focus-gold rounded-lg" aria-label="Ver cartel completo: Cartel del Paquete 4: Masaje Localizado y Yoga Facial, 60 minutos, ₡30.000"><img src="/img/paquete-4-masaje-localizado-yoga-facial.webp" alt="Cartel del Paquete 4: Masaje Localizado y Yoga Facial, 60 minutos, ₡30.000" loading="lazy" decoding="async" width="1055" height="1491"></a>
+      <div class="tx-texto">
+        <p class="tx-num uppercase tracking-[0.3em] text-gold-400 text-xs mb-1">Paquete 4</p>
+        <h3 class="font-display text-base sm:text-lg text-gold-100 font-semibold leading-snug mb-2">Masaje Localizado &amp; Yoga Facial</h3>
+        <div class="tx-pliegue"><div class="tx-extra"><p class="text-gold-100/75 text-sm leading-relaxed"><span class="text-gold-200 font-medium">Incluye:</span> Masaje localizado, exfoliación de espalda y yoga facial.</p></div></div>
+        <div class="tx-meta">
           <span class="text-xs uppercase tracking-widest text-gold-300">⏱ 60 min</span>
-          <span class="font-display text-xl sm:text-2xl gold-text font-bold">₡30.000</span>
+          <span class="tx-precio font-display text-xl sm:text-2xl gold-text font-bold">₡30.000</span>
         </div>
-        <a href="https://wa.me/50660051314?text=Hola%2C%20quisiera%20reservar%3A%20Paquete%204%3A%20Masaje%20Localizado%20%26%20Yoga%20Facial%20%2860%20minutos%29.%20%C2%BFQu%C3%A9%20disponibilidad%20tienen%3F" target="_blank" rel="noopener" data-track="whatsapp" data-service="Paquete 4: Masaje Localizado &amp; Yoga Facial" class="mt-auto btn-primary inline-flex items-center justify-center gap-2 w-full font-semibold uppercase tracking-wider px-4 py-3 rounded-full text-xs sm:text-sm focus-gold"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" class="h-4 w-4" fill="currentColor" aria-hidden="true"><path d="M16 3C8.8 3 3 8.8 3 15.9c0 2.5.7 4.9 2 7L3 29l6.3-2a13 13 0 0 0 6.7 1.8c7.2 0 13-5.8 13-12.9S23.2 3 16 3zm7.6 18.3c-.3.9-1.9 1.7-2.6 1.8-.7.1-1.5.2-4.9-1.1-4.1-1.7-6.7-5.8-6.9-6.1-.2-.3-1.6-2.2-1.6-4.1 0-2 1-2.9 1.4-3.3.3-.4.8-.5 1-.5h.7c.2 0 .5 0 .8.6l1.1 2.7c.1.2.2.5 0 .8l-.4.6-.6.6c-.2.2-.4.4-.2.8.2.4 1 1.7 2.2 2.7 1.5 1.3 2.7 1.7 3.1 1.9.4.2.6.2.8-.1l1.2-1.4c.3-.4.5-.3.9-.2l2.6 1.2c.4.2.6.3.7.4.1.2.1.9-.2 1.8z"/></svg>Reservar<span class="hidden sm:inline"> este paquete</span></a>
+        <div class="tx-pliegue"><div class="tx-extra"><div class="tx-accion"><a href="https://wa.me/50660051314?text=Hola%2C%20quisiera%20reservar%3A%20Paquete%204%3A%20Masaje%20Localizado%20%26%20Yoga%20Facial%20%2860%20minutos%29.%20%C2%BFQu%C3%A9%20disponibilidad%20tienen%3F" target="_blank" rel="noopener" data-track="whatsapp" data-service="Paquete 4: Masaje Localizado &amp; Yoga Facial" class="mt-auto btn-primary inline-flex items-center justify-center gap-2 w-full font-semibold uppercase tracking-wider px-4 py-3 rounded-full text-xs sm:text-sm focus-gold"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" class="h-4 w-4" fill="currentColor" aria-hidden="true"><path d="M16 3C8.8 3 3 8.8 3 15.9c0 2.5.7 4.9 2 7L3 29l6.3-2a13 13 0 0 0 6.7 1.8c7.2 0 13-5.8 13-12.9S23.2 3 16 3zm7.6 18.3c-.3.9-1.9 1.7-2.6 1.8-.7.1-1.5.2-4.9-1.1-4.1-1.7-6.7-5.8-6.9-6.1-.2-.3-1.6-2.2-1.6-4.1 0-2 1-2.9 1.4-3.3.3-.4.8-.5 1-.5h.7c.2 0 .5 0 .8.6l1.1 2.7c.1.2.2.5 0 .8l-.4.6-.6.6c-.2.2-.4.4-.2.8.2.4 1 1.7 2.2 2.7 1.5 1.3 2.7 1.7 3.1 1.9.4.2.6.2.8-.1l1.2-1.4c.3-.4.5-.3.9-.2l2.6 1.2c.4.2.6.3.7.4.1.2.1.9-.2 1.8z"/></svg>Reservar<span class="hidden sm:inline"> este paquete</span></a></div></div></div>
       </div>
     </article>
   </div>
@@ -725,14 +731,20 @@
       <button type="button" role="tab" id="tab-videos" aria-controls="videos" aria-selected="false" class="tab-btn border border-gold-400/30 text-gold-100 hover:border-gold-300 rounded-full px-6 py-2.5 text-xs sm:text-sm font-medium uppercase tracking-wider transition focus-gold">Videos</button>
     </div>
 
-    <div id="panel-fotos" role="tabpanel" aria-labelledby="tab-fotos" class="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
-      <img loading="lazy" src="/img/terapeuta-profesional-preparando-una-experiencia-de-bienesta.webp" width="1050" height="1400" decoding="async" alt="Terapeuta profesional preparando una experiencia de bienestar en Hands and Paradise Spa" class="reveal col-span-2 rounded-xl w-full h-48 sm:h-56 object-cover hover:scale-[1.03] transition duration-500">
-      <img src="/img/rincon-de-relajacion-del-spa.webp" width="1050" height="1400" decoding="async" alt="Rincón de relajación del spa" loading="lazy" class="reveal rounded-xl w-full h-36 sm:h-56 object-cover hover:scale-[1.03] transition duration-500">
-      <img src="/img/sala-de-tratamientos-de-hands-and-paradise-spa.webp" width="1050" height="1400" decoding="async" alt="Sala de tratamientos de Hands and Paradise Spa" loading="lazy" class="reveal rounded-xl w-full h-36 sm:h-56 object-cover hover:scale-[1.03] transition duration-500">
-      <img src="/img/detalle-de-decoracion-del-spa.webp" width="1050" height="1400" decoding="async" alt="Detalle de decoración del spa" loading="lazy" class="reveal rounded-xl w-full h-36 sm:h-56 object-cover hover:scale-[1.03] transition duration-500">
-      <img src="/img/terapeuta-realizando-un-tratamiento-de-bienestar.webp" width="630" height="1400" decoding="async" alt="Terapeuta realizando un tratamiento de bienestar" loading="lazy" class="reveal rounded-xl w-full h-36 sm:h-56 object-cover hover:scale-[1.03] transition duration-500">
-      <img src="/img/area-de-recepcion-del-spa.webp" width="630" height="1400" decoding="async" alt="Área de recepción del spa" loading="lazy" class="reveal rounded-xl w-full h-36 sm:h-56 object-cover hover:scale-[1.03] transition duration-500">
-      <img src="/img/ambiente-exclusivo-del-spa-hands-and-paradise.webp" width="1050" height="1400" decoding="async" alt="Ambiente exclusivo del spa Hands and Paradise" loading="lazy" class="reveal rounded-xl w-full h-36 sm:h-56 object-cover hover:scale-[1.03] transition duration-500">
+    <div id="panel-fotos" role="tabpanel" aria-labelledby="tab-fotos" class="tx tx-galeria reveal">
+      <div class="tx-grupo">
+        <div class="tx-item" style="--y:62%;--reposo:1.25"><img loading="lazy" src="/img/terapeuta-profesional-preparando-una-experiencia-de-bienesta.webp" width="1050" height="1400" decoding="async" alt="Terapeuta profesional preparando una experiencia de bienestar en Hands and Paradise Spa"></div>
+        <div class="tx-item" style="--y:50%;--reposo:0.95"><img src="/img/rincon-de-relajacion-del-spa.webp" width="1050" height="1400" decoding="async" alt="Rincón de relajación del spa" loading="lazy"></div>
+      </div>
+      <div class="tx-grupo">
+        <div class="tx-item" style="--y:50%;--reposo:0.8"><img src="/img/sala-de-tratamientos-de-hands-and-paradise-spa.webp" width="1050" height="1400" decoding="async" alt="Sala de tratamientos de Hands and Paradise Spa" loading="lazy"></div>
+        <div class="tx-item" style="--y:28%;--reposo:1.4"><img src="/img/detalle-de-decoracion-del-spa.webp" width="1050" height="1400" decoding="async" alt="Detalle de decoración del spa" loading="lazy"></div>
+        <div class="tx-item" style="--y:55%;--reposo:0.8"><img src="/img/terapeuta-realizando-un-tratamiento-de-bienestar.webp" width="630" height="1400" decoding="async" alt="Terapeuta realizando un tratamiento de bienestar" loading="lazy"></div>
+      </div>
+      <div class="tx-grupo">
+        <div class="tx-item" style="--y:27%;--reposo:1"><img src="/img/area-de-recepcion-del-spa.webp" width="630" height="1400" decoding="async" alt="Área de recepción del spa" loading="lazy"></div>
+        <div class="tx-item" style="--y:62%;--reposo:1.2"><img src="/img/ambiente-exclusivo-del-spa-hands-and-paradise.webp" width="1050" height="1400" decoding="async" alt="Ambiente exclusivo del spa Hands and Paradise" loading="lazy"></div>
+      </div>
     </div>
 
     <div id="videos" role="tabpanel" aria-labelledby="tab-videos" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5 scroll-mt-24">
