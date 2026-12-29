@@ -252,3 +252,15 @@
   .tx-insignia.tx-listo .tx-frase { width: calc(var(--tx-cw) * .57 - 16px); }
 }
 @media (min-width: 1280px) { .tx-insignia { --tx-alto: 560px; } }
+/* Insignia: descripción más grande para llenar la tarjeta */
+.tx-insignia h3 { text-wrap: balance; }
+.tx-insignia .tx-base p { font-size: 16px; line-height: 1.58; }
+@media (min-width: 640px) { .tx-insignia .tx-base p { font-size: 18px; } .tx-insignia .tx-mas p { font-size: 17px; } }
+@media (min-width: 1024px) and (max-width: 1279px) { .tx-insignia { --tx-alto: 560px; } .tx-insignia .tx-base p { font-size: 17px; } .tx-insignia .tx-mas p { font-size: 16px; } }
+@media (min-width: 1280px) {
+  .tx-insignia .tx-base p { font-size: 22px; line-height: 1.58; }
+  .tx-insignia .tx-mas p { font-size: 18px; line-height: 1.65; }
+  .tx-insignia.tx-listo .tx-cuerpo { position: static; }
+  .tx-insignia.tx-listo .tx-mas { top: 38px; bottom: 38px; left: calc(var(--tx-cw) * .5 - 20px); width: calc(var(--tx-cw) * .16 - 16px); padding-left: 22px; display: flex; align-items: center; }
+}
+@media (min-width: 1024px) and (max-width: 1279px) { .tx-insignia.tx-listo.con-activa .tx-item:not(.activa) > .tx-imagen { --s: .74; } }
